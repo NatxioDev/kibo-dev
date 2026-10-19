@@ -10,12 +10,14 @@ import type {
   FriendSplitDetail,
   HistoryEvent,
   HomeDebtSummary,
+  PendingPayment,
   PersonBalance,
   ResolvedSplit,
   ServiceResult,
   SettlementStatus,
   SettlementView,
   ShareStatus,
+  SharedExpenseSummary,
   SplitWriteResult,
   TransactionSplitLink,
 } from "@/features/splits/domain/models";
@@ -27,6 +29,11 @@ import {
   type BalanceShare,
 } from "@/features/splits/domain/balance";
 import { fromCents, toCents } from "@/features/splits/domain/splitAmount";
+import {
+  buildPendingPayments,
+  buildSharedExpenseSummaries,
+  emptyProfile,
+} from "@/features/splits/domain/sharedExpenses";
 import { mapSplitError } from "@/features/splits/infrastructure/supabase/mapSplitError";
 
 const NOT_AUTHENTICATED = "Debes iniciar sesión para ver los gastos compartidos.";
@@ -58,6 +65,34 @@ type SettlementRow = BalanceSettlement & {
   initiatedBy: "debtor" | "creditor";
 };
 
+type PendingSettlementRow = {
+  id: string;
+  debtor_id: string;
+  creditor_id: string;
+  amount: number | string;
+  currency: CurrencyCode;
+  created_at: string;
+};
+
+type SharedExpenseRow = {
+  id: string;
+  payer_id: string;
+  total_amount: number | string;
+  currency: CurrencyCode;
+  date: string;
+  merchant: string | null;
+  description: string | null;
+  status: ExpenseStatus;
+  created_at: string;
+  shared_expense_shares: {
+    id: string;
+    user_id: string;
+    amount: number | string;
+    status: ShareStatus;
+    consumes: boolean;
+  }[] | null;
+};
+
 type Graph = {
   me: string;
   entries: DebtRow[];
@@ -79,6 +114,11 @@ function one<T>(value: T | T[] | null | undefined): T | null {
   return value ?? null;
 }
 
+function asArray<T>(value: T | T[] | null | undefined): T[] {
+  if (value == null) return [];
+  return Array.isArray(value) ? value : [value];
+}
+
 function fail<T>(error: { message: string; code?: string }): ServiceResult<T> {
   return { success: false, error: mapSplitError(error) };
 }
@@ -88,14 +128,7 @@ function personName(profile: FriendProfile): string {
 }
 
 function profileOf(graph: Graph, id: string): FriendProfile {
-  return (
-    graph.profiles.get(id) ?? {
-      id,
-      username: null,
-      display_name: null,
-      avatar_url: null,
-    }
-  );
+  return graph.profiles.get(id) ?? emptyProfile(id);
 }
 
 function otherIds(graph: Graph): string[] {
@@ -508,6 +541,126 @@ export class SupabaseSplitRepository implements SplitRepository {
       }
     }
     return { success: true, data: { unclassified, disputes } };
+  }
+
+  async countPendingPayments(): Promise<ServiceResult<number>> {
+    const me = await this.userId();
+    if (!me) return { success: false, error: NOT_AUTHENTICATED };
+
+    const { count, error } = await this.supabase
+      .from("settlements")
+      .select("id", { count: "exact", head: true })
+      .eq("status", "pending")
+      .eq("creditor_id", me);
+
+    if (error) return fail(error);
+    return { success: true, data: count ?? 0 };
+  }
+
+  async listPendingPayments(): Promise<ServiceResult<PendingPayment[]>> {
+    const me = await this.userId();
+    if (!me) return { success: false, error: NOT_AUTHENTICATED };
+
+    const { data, error } = await this.supabase
+      .from("settlements")
+      .select("id, debtor_id, creditor_id, amount, currency, created_at")
+      .eq("status", "pending")
+      .order("created_at", { ascending: false });
+
+    if (error) return fail(error);
+
+    const rows = (data ?? []) as PendingSettlementRow[];
+    const profiles = await this.loadProfiles(
+      rows.map((row) => (row.debtor_id === me ? row.creditor_id : row.debtor_id)),
+    );
+    if (!profiles.success) return profiles;
+
+    return {
+      success: true,
+      data: buildPendingPayments(
+        rows.map((row) => ({
+          id: row.id,
+          debtorId: row.debtor_id,
+          creditorId: row.creditor_id,
+          amount: asNumber(row.amount),
+          currency: row.currency,
+          createdAt: row.created_at,
+        })),
+        me,
+        profiles.data,
+      ),
+    };
+  }
+
+  async listSharedExpenses(): Promise<ServiceResult<SharedExpenseSummary[]>> {
+    const me = await this.userId();
+    if (!me) return { success: false, error: NOT_AUTHENTICATED };
+
+    const { data, error } = await this.supabase
+      .from("shared_expenses")
+      .select(
+        `
+          id, payer_id, total_amount, currency, date, merchant, description, status, created_at,
+          shared_expense_shares (id, user_id, amount, status, consumes)
+        `,
+      )
+      .order("date", { ascending: false })
+      .order("created_at", { ascending: false });
+
+    if (error) return fail(error);
+
+    const rows = (data ?? []) as SharedExpenseRow[];
+    const counterpartyIds = new Set<string>();
+    for (const row of rows) {
+      for (const share of asArray(row.shared_expense_shares)) {
+        if (share.user_id !== me) counterpartyIds.add(share.user_id);
+      }
+    }
+    const profiles = await this.loadProfiles([...counterpartyIds]);
+    if (!profiles.success) return profiles;
+
+    return {
+      success: true,
+      data: buildSharedExpenseSummaries(
+        rows.map((row) => ({
+          id: row.id,
+          payerId: row.payer_id,
+          totalAmount: asNumber(row.total_amount),
+          currency: row.currency,
+          date: asDate(row.date),
+          merchant: row.merchant,
+          description: row.description,
+          status: row.status,
+          shares: asArray(row.shared_expense_shares).map((share) => ({
+            userId: share.user_id,
+            amount: asNumber(share.amount),
+            status: share.status,
+            consumes: share.consumes,
+          })),
+        })),
+        me,
+        profiles.data,
+      ),
+    };
+  }
+
+  private async loadProfiles(
+    ids: string[],
+  ): Promise<ServiceResult<Record<string, FriendProfile>>> {
+    const unique = [...new Set(ids)];
+    const profiles: Record<string, FriendProfile> = {};
+    if (unique.length === 0) return { success: true, data: profiles };
+
+    const { data, error } = await this.supabase
+      .from("profiles")
+      .select("id, username, display_name, avatar_url")
+      .in("id", unique);
+    if (error) return fail(error);
+
+    for (const profile of (data ?? []) as FriendProfile[]) {
+      profiles[profile.id] = profile;
+    }
+    return { success: true, data: profiles };
   }
 
   async listAttention(): Promise<ServiceResult<AttentionShare[]>> {

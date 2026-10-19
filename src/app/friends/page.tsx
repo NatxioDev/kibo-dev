@@ -28,11 +28,12 @@ function requestsLabel(incoming: number, outgoing: number): string {
 export default async function FriendsPage() {
   const { friendshipRepository, splitRepository, categoryRepository } =
     await createServerDependencies();
-  const [result, balances, attention, categories] = await Promise.all([
+  const [result, balances, attention, categories, payments] = await Promise.all([
     new ListFriendships(friendshipRepository).execute(),
     splitRepository.listPersonBalances(),
     splitRepository.listAttention(),
     new ListCategories(categoryRepository).execute(),
+    splitRepository.countPendingPayments(),
   ]);
 
   const friendIds = new Set(
@@ -43,6 +44,7 @@ export default async function FriendsPage() {
   const outgoing = result.success ? result.data.outgoing.length : 0;
   const people = balances.success ? balances.data : [];
   const former = people.filter((person) => !friendIds.has(person.profile.id) && person.hasHistory);
+  const pendingPayments = payments.success ? payments.data : 0;
   const expenseCategories = categories.success
     ? categories.data.filter((category) => category.type === "EXPENSE" && category.is_active)
     : [];
@@ -79,6 +81,32 @@ export default async function FriendsPage() {
             </>
           }
         />
+      </Reveal>
+
+      <Reveal>
+        <ListGroup>
+          <ListRow
+            href="/friends/payments"
+            title={pendingPayments > 0 ? `Pagos por confirmar (${pendingPayments})` : "Pagos"}
+            subtitle={
+              pendingPayments > 0
+                ? "Alguien te page y falta confirmarlo"
+                : "No tenés pagos esperando confirmación"
+            }
+            trailing={
+              pendingPayments > 0 ? (
+                <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-expense px-1.5 text-xs font-bold text-white tabular-nums">
+                  {pendingPayments}
+                </span>
+              ) : undefined
+            }
+          />
+          <ListRow
+            href="/friends/expenses"
+            title="Gastos compartidos"
+            subtitle="Todos los gastos que dividiste con tus amigos"
+          />
+        </ListGroup>
       </Reveal>
 
       {balances.success ? <FriendsDebtSummary people={people} /> : null}

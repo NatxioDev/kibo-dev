@@ -23,18 +23,24 @@ import {
 function revalidateMoneyPaths() {
   revalidatePath("/");
   revalidatePath("/transactions");
+  // Next deriva un tag implícito por cada segmento de la ruta, así que la
+  // variante "layout" alcanza a /friends/payments y a /friends/expenses.
   revalidatePath("/friends", "layout");
+  revalidatePath("/friends/payments");
+  revalidatePath("/friends/expenses");
 }
 
 export async function countFriendAlertsAction(): Promise<ServiceResult<FriendAlertCounts>> {
   const { friendshipRepository, splitRepository } = await createServerDependencies();
-  const [requests, attention] = await Promise.all([
+  const [requests, attention, payments] = await Promise.all([
     new CountPendingFriendRequests(friendshipRepository).execute(),
     splitRepository.countAttention(),
+    splitRepository.countPendingPayments(),
   ]);
 
   if (!requests.success) return requests;
   if (!attention.success) return attention;
+  if (!payments.success) return payments;
 
   return {
     success: true,
@@ -42,6 +48,7 @@ export async function countFriendAlertsAction(): Promise<ServiceResult<FriendAle
       requests: requests.data,
       unclassified: attention.data.unclassified,
       disputes: attention.data.disputes,
+      paymentsToConfirm: payments.data,
     },
   };
 }

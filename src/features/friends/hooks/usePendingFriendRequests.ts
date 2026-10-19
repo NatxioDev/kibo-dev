@@ -4,13 +4,27 @@ import { useEffect, useState } from "react";
 import { countFriendAlertsAction } from "@/features/splits/actions/split.action";
 import type { FriendAlertCounts } from "@/features/splits/domain/models";
 
-const EMPTY: FriendAlertCounts = { requests: 0, unclassified: 0, disputes: 0 };
+const EMPTY: FriendAlertCounts = {
+  requests: 0,
+  unclassified: 0,
+  disputes: 0,
+  paymentsToConfirm: 0,
+};
+
+const ALERTS_CHANGED_EVENT = "kibo:friend-alerts-changed";
+
+/** Avisa a la barra superior que los contadores de la sección de amigos cambiaron. */
+export function notifyFriendAlertsChanged() {
+  window.dispatchEvent(new Event(ALERTS_CHANGED_EVENT));
+}
 
 /**
- * Hook del cliente que cuenta solicitudes de amistad, gastos por clasificar y deudas en revisión.
+ * Hook del cliente que cuenta solicitudes de amistad, gastos por clasificar, deudas en revisión
+ * y pagos pendientes de confirmar.
  * Se mantiene en el cliente porque:
  * - Se actualiza automáticamente cuando cambia la ruta (refreshKey)
  * - Se actualiza cuando la app vuelve al foreground (visibilitychange event)
+ * - Se actualiza cuando se resuelve un pago (evento `notifyFriendAlertsChanged`)
  * - Proporciona feedback reactivo sin recargar la página
  */
 export function useFriendAlerts(enabled: boolean, refreshKey: string): FriendAlertCounts {
@@ -31,9 +45,11 @@ export function useFriendAlerts(enabled: boolean, refreshKey: string): FriendAle
 
     load();
     document.addEventListener("visibilitychange", handleVisibility);
+    window.addEventListener(ALERTS_CHANGED_EVENT, load);
     return () => {
       cancelled = true;
       document.removeEventListener("visibilitychange", handleVisibility);
+      window.removeEventListener(ALERTS_CHANGED_EVENT, load);
     };
   }, [enabled, refreshKey]);
 

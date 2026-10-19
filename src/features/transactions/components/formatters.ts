@@ -58,6 +58,22 @@ export function formatTransactionDate(date: string): string {
   return `${day} ${monthTitle}`;
 }
 
+/**
+ * Convierte un timestamp ISO a la fecha de la app (America/La_Paz).
+ * Cortar el string a `YYYY-MM-DD` usaría la fecha UTC y puede correr un día.
+ */
+export function formatAppDate(timestamp: string): string {
+  const parsed = new Date(timestamp);
+  if (Number.isNaN(parsed.getTime())) return timestamp.slice(0, 10);
+
+  const parts = appDatePartsFormatter.formatToParts(parsed);
+  const year = parts.find((part) => part.type === "year")?.value;
+  const month = parts.find((part) => part.type === "month")?.value;
+  const day = parts.find((part) => part.type === "day")?.value;
+  if (!year || !month || !day) return timestamp.slice(0, 10);
+  return `${year}-${month}-${day}`;
+}
+
 export function formatTransactionTime(isoTimestamp: string): string {
   const parsed = new Date(isoTimestamp);
   if (Number.isNaN(parsed.getTime())) return "";
