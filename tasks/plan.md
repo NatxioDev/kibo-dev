@@ -1,105 +1,82 @@
-# Implementation Plan: Mascota Kibo animada y animación de carga (KIBO-84)
+# Implementation Plan: Bandeja de pagos compartidos y listado de gastos
 
-Spec: [`docs/specs/KIBO-84-mascota-kibo.md`](../docs/specs/KIBO-84-mascota-kibo.md) · Tareas: [`tasks/todo.md`](./todo.md)
+Spec: [`docs/specs/friends-payments-inbox.md`](../docs/specs/friends-payments-inbox.md) · Tareas: [`tasks/todo.md`](./todo.md)
 
 ## Overview
 
-Portar la demo v3 (SVG + keyframes CSS) a dos componentes reutilizables, `KiboLoader` y
-`KiboMascot`; reemplazar todos los spinners por el loader; actualizar logo, favicon e íconos a la
-"o" v3; y decidir el estado de la mascota en el dashboard con reglas puras testeadas con Vitest.
+Agregar dos pantallas que cierran el circuito del feature de gastos compartidos: una bandeja de
+pagos pendientes (con aviso en el badge que ya existe) y un listado de los gastos compartidos.
+Ambas se apoyan en consultas `SELECT` que las políticas RLS actuales ya permiten: no hay
+migraciones ni RPCs nuevas.
 
 ## Architecture Decisions
 
-- **CSS Modules + SVG inline para transforms; `motion` solo para la forma de los ojos.** El spike
-  confirmó que Safari no anima `d: path()` en CSS. `KiboLoader` no cambia de forma, así que sigue
-  como Server Component (sin JS) y reduced motion es una media query.
-- **`KiboMascot` es Client Component** por la calma automática (`onAnimationEnd` → `idle`).
-- **Color de tinta por variable** `--mascot-ink` (`#14120d` claro / `#2b2619` oscuro) en
-  `globals.css`; los SVG usan `fill="var(--mascot-ink)"` en la mitad derecha del cuerpo.
-- **Paths compartidos en `shapes.ts`**: cuerpo, ojo píldora y variantes de ojo usadas como estado
-  base de cada mood (también sirven como pose estática para reduced motion).
-- **Reglas en dos funciones puras** dentro de `src/features/mascot/`: `computeMascotSignals`
-  (transacciones → señales) y `selectMascotMood` (datos + señales → mood). `GetDashboardData`
-  hace una segunda consulta de 90 días con el repositorio existente (`listConfirmedInRange`), sin
-  cambios de esquema.
-- **Íconos rasterizados con un script local** (`bun run brand:icons`) que se corre a mano y cuyos
-  resultados se commitean; nunca durante `next build`.
-- **`Button` gana `loading?: boolean`** opcional: agrega el loader, `disabled` y `aria-busy`, sin
-  cambiar la API existente.
-- **Página `/dev/mascota`** como banco de pruebas visual; `notFound()` si
-  `process.env.NODE_ENV === "production"`.
+- **Sin tocar la base de datos.** `settlements` tiene `auth.uid() in (debtor_id, creditor_id)` y
+  `shared_expenses` usa `private.can_read_shared_expense(id)`. Un `select` sobre esas tablas ya
+  devuelve exactamente lo que el usuario puede ver.
+- **Consultas dedicadas, no `loadGraph()`.** `loadGraph()` carga el grafo completo (entradas,
+  shares, settlements y perfiles) y se usa para calcular balances. La bandeja y el listado solo
+  necesitan una fila por pago y una por gasto: van con su propia query, más barata.
+- **El badge cuenta solo lo accionable.** `countPendingPayments()` cuenta los `pending` donde
+  `creditor_id = me`. Un pago que el usuario pidió y el otro debe confirmar no suma al badge
+  porque no requiere acción.
+- **El badge es un enlace independiente del ícono de amigos.** El ícono sigue yendo a
+  `/friends` (donde están solicitudes, sin clasificar y disputas); el badge apunta a
+  `/friends/payments` cuando hay pagos por confirmar.
+- **La tarjeta de pago pendiente se extrae de `SettlementPanel`** a un componente compartido para
+  que la bandeja no duplique la lógica de confirmar/rechazar.
+- **El listado de gastos se arma desde `shared_expenses` con los shares embebidos**, agrupados por
+  gasto en el repositorio.
+- **La lógica de resumen va en funciones puras** (`domain/sharedExpenses.ts`), no en el adaptador
+  de Supabase: `buildSharedExpenseSummaries` y `buildPendingPayments`, con tests. El adaptador
+  solo trae filas y las delega.
+- **`revalidatePath("/friends", "layout")` ya cubre las rutas nuevas.** Next 16 deriva un tag
+  implícito por cada segmento de la ruta del archivo (`_N_T_/friends/layout`), exista o no un
+  `layout.tsx` en ese segmento, así que la invalidación alcanza a `/friends/payments` y a
+  `/friends/expenses`. Las llamadas explícitas a esas dos rutas quedan igual, por si la
+  invalidación por layout cambiara.
 
 ## Task List
 
-### Fase 0: Riesgos y base
-- [ ] Task 1: Spike de morph de ojos en Safari iOS (decide CSS vs `motion`)
-- [ ] Task 2: Configurar Vitest
-- [ ] Task 3: `KiboLoader` (screen + compact) y página `/dev/mascota`
+### Fase 1: Dominio y datos
+- [ ] Task 1: Tipos de dominio (`PendingPayment`, `SharedExpenseSummary`) y métodos del repositorio
+- [ ] Task 2: `SupabaseSplit.repository` — `listPendingPayments`, `listSharedExpenses`, `countPendingPayments`
 
-### Checkpoint A: Base
-- [ ] lint + test + build en verde; loader verificado en 48/32/24/20 px, claro/oscuro y reduced motion
+### Fase 2: Aviso
+- [ ] Task 3: `FriendAlertCounts.paymentsToConfirm` + acción + hook + `FriendsLink` + `AppTopBar`
 
-### Fase 1: Reemplazo de spinners (vertical por superficie)
-- [ ] Task 4: `Button loading` + `ConfirmDialog`
-- [ ] Task 5: Login (botones Google/Passkey, loader de pantalla al redirigir) y eliminar `AuthSpinner`
-- [ ] Task 6: Export de reportes, formulario y filtros de transacciones
-- [ ] Task 7: Lista de Passkeys y búsqueda de amigos
+### Fase 3: Pantallas
+- [ ] Task 4: Extraer `PendingSettlementCard` de `SettlementPanel`
+- [ ] Task 5: `PaymentsInbox` + `/friends/payments`
+- [ ] Task 6: `SharedExpenseList` + `/friends/expenses`
+- [ ] Task 7: Puntos de entrada desde `/friends`
 
-### Checkpoint B: Sin spinners
-- [ ] `rg -n "animate-spin|AuthSpinner" src` vacío; recorrido manual de las superficies tocadas
-
-### Fase 2: Mascota y marca
-- [ ] Task 8: `KiboMascot` base + estados `idle`, `feliz`, `durmiendo`, `pensando`
-- [ ] Task 9: Estados `sorprendido`, `preocupado`, `guino`, `mareado` + calma automática
-- [ ] Task 10: `KiboLogo` v3 + variable `--mascot-ink`
-- [ ] Task 11: Assets de `public/brand`, favicon y script `brand:icons`
-
-### Checkpoint C: Mascota y marca
-- [ ] Hoja v3 vs `/dev/mascota` lado a lado; favicon e ícono PWA nuevos; revisión con Nacho del modo oscuro
-
-### Fase 3: Reglas e integración
-- [ ] Task 12: `computeMascotSignals` con tests
-- [ ] Task 13: `selectMascotMood` con tests
-- [ ] Task 14: Dashboard: señales en `GetDashboardData` + mascota en header, vacío y error
-- [ ] Task 15: `EmptyState` con `durmiendo`, `guino` en confirmaciones, `pensando` en export
-
-### Checkpoint D: Completo
-- [ ] Todos los Success Criteria de la spec marcados
-- [ ] lint + test + build en verde; prueba en Safari iOS (PWA), Chrome y Firefox
-- [ ] Listo para PR
+### Checkpoint A: Completo
+- [ ] lint + test + build en verde; recorrido manual de las cuatro pantallas
 
 ## Dependency Graph
 
 ```
-3 KiboLoader ──┬── 4 Button loading ── 6 Export/formularios ──┐
-               ├── 5 Login                                     │
-               ├── 7 Passkeys/amigos                           │
-               ├── 10 Logo ── 11 Assets                        │
-               └──┐                                            │
-1 Spike ──────────┴── 8 Mascota base ── 9 Expresivos ──┬── 14 Dashboard
-2 Vitest ── 12 Señales ── 13 Mood ─────────────────────┘        │
-                                         9 + 6 ──────────── 15 EmptyState/guiño/pensando
+1 Tipos ──┬── 2 Repositorio ──┬── 3 Badge
+           │                   └── 5 Bandeja ──┐
+           └── 4 Card ──────────────┘          ├── 7 Entradas ── Checkpoint A
+                              6 Listado ─────────┘
 ```
 
-## Parallelization
-
-- Tras el Checkpoint A: Fase 1 (tareas 4–7), Fase 2 (8–11) y tareas 12–13 son independientes
-  entre sí y pueden ir en paralelo (sesiones o ramas distintas).
-- Secuencial: 4 antes de 6 (usa `Button loading`); 8 → 9; 10 → 11; 12 → 13 → 14 → 15.
-- 3 y 10 tocan `globals.css` (`--mascot-ink`): la variable se crea en la tarea 3 y la 10 solo la usa.
+`3` (badge) y `4` (card extraído) son independientes entre sí. `5` necesita `2` y `4`. `6`
+necesita `2`. `7` necesita `5` y `6`.
 
 ## Risks and Mitigations
 
 | Risk | Impact | Mitigation |
 |------|--------|------------|
-| Safari no anima `d: path()` en CSS | Alto | Spike primero (tarea 1); fallback con `motion` animando el atributo `d` |
-| Loop con salto visible al reiniciar | Medio | Keyframes 0 % = 100 %; verificar a 0.25× en DevTools Animations |
-| Legibilidad a 20–24 px | Medio | Ocultar sombra y extras (gotita, z, puntitos) ≤ 32 px; revisar en showcase |
-| `--mascot-ink` no aplica en íconos estáticos (PNG) | Bajo | Los íconos con fondo tinta usan `#2b2619` fijo; el favicon SVG usa media query |
-| Consulta extra de 90 días agrega latencia al dashboard | Medio | Ejecutar en paralelo con la consulta del período (`Promise.all`); si falla, señales en `false` sin romper el dashboard |
-| Cache del favicon / ícono de PWA en dispositivos | Bajo | Cambiar nombres de archivo (`favicon-v3.svg`, etc.) para invalidar caché |
-| Animaciones distraen o consumen batería | Bajo | Calma automática a los 2 ciclos; solo transforms y opacidad (compositor) |
+| El `select` embebido de shares no respeta RLS como se espera | Alto | La política de shares es `can_read_shared_expense(shared_expense_id)`, que es la misma función que protege el gasto padre; verificar en un entorno con datos reales |
+| El badge cuenta pagos que no son accionables | Medio | `countPendingPayments()` filtra por `creditor_id = me` |
+| `revalidatePath("/friends", "layout")` no cubre las rutas nuevas | Bajo | Next deriva un tag implícito por segmento de ruta, así que sí las cubre; igual se agregan las rutas explícitas |
+| Duplicar la lógica de confirmar/rechazar | Medio | Se extrae `PendingSettlementCard` y los dos lugares la usan |
+| Romper el `SettlementPanel` al extraer la tarjeta | Medio | La extracción es un movimiento de código sin cambio de comportamiento; se revisa el flujo de `/friends/[userId]` |
 
 ## Open Questions
 
-- Ninguna bloqueante. Validar con Nacho el color `#2b2619` en el Checkpoint C.
+Ninguna bloqueante. La migración de `shared_expenses` y el `shared_expense_shares` embebido se
+verifican contra un entorno con datos reales antes de mergear.
