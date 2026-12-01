@@ -7,7 +7,8 @@ import { AmountInput } from "@/features/transactions/components/AmountInput";
 import { formatMoneyAmount } from "@/features/transactions/components/formatters";
 import { friendName } from "@/features/friends/components/FriendRow";
 import type { FriendProfile } from "@/features/friends/domain/models/Friendship";
-import { fromCents, sharesMatchTotal, splitEqual, toCents } from "@/features/splits/domain/splitAmount";
+import { fromCents, sharesRemainingCents, splitEqual, toCents, distributeRemainder } from "@/features/splits/domain/splitAmount";
+import { Button } from "@/components/ui/Button";
 import { Segmented } from "@/components/ui/Segmented";
 
 type SplitWithFriendsProps = {
@@ -69,6 +70,36 @@ export function SplitWithFriends({
     friendAmounts,
     selected,
   });
+
+  const customRemainingCents =
+    mode === "custom"
+      ? sharesRemainingCents(
+          total,
+          payerConsumes ? Number(payerAmount || 0) : 0,
+          selected.map((friend) => Number(friendAmounts[friend.id] || 0)),
+        )
+      : 0;
+
+  const emptyIds = [
+    ...(payerConsumes && !payerAmount.trim() ? ["payer"] : []),
+    ...selected
+      .filter((friend) => !(friendAmounts[friend.id] ?? "").trim())
+      .map((friend) => friend.id),
+  ];
+
+  function spreadRemainder() {
+    const shares = distributeRemainder(customRemainingCents, emptyIds.length);
+    emptyIds.forEach((id, index) => {
+      const value = String(fromCents(shares[index] ?? 0));
+      if (id === "payer") onPayerAmount(value);
+      else onFriendAmount(id, value);
+    });
+  }
+
+  const remainingAbsLabel = formatMoneyAmount(
+    fromCents(Math.abs(customRemainingCents)),
+    currency,
+  );
 
   return (
     <section
@@ -213,6 +244,29 @@ export function SplitWithFriends({
             </div>
           ) : null}
 
+          {mode === "custom" && hasTotal && selected.length > 0 ? (
+            <div className="flex flex-col gap-2" aria-live="polite">
+              {customRemainingCents !== 0 ? (
+                <p className={customRemainingCents > 0 ? "text-sm text-muted-foreground" : "text-sm text-expense"}>
+                  {customRemainingCents > 0
+                    ? `Faltan ${remainingAbsLabel}`
+                    : `Te pasaste por ${remainingAbsLabel}`}
+                </p>
+              ) : null}
+              {customRemainingCents > 0 && emptyIds.length > 0 ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={spreadRemainder}
+                  disabled={disabled || amountsLocked}
+                  className="w-full"
+                >
+                  Repartir el resto
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+
           <div aria-live="polite" className="flex flex-col gap-2 rounded-2xl bg-surface-muted px-4 py-3">
             <h3 className="text-sm font-semibold text-foreground">Resumen</h3>
             {!hasTotal ? (
@@ -240,8 +294,8 @@ export function SplitWithFriends({
             {summary.note ? (
               <p className="text-sm text-pretty text-muted-foreground">{summary.note}</p>
             ) : null}
-            {summary.sumError || error ? (
-              <p className="text-sm text-expense">{summary.sumError ?? error}</p>
+            {error ? (
+              <p className="text-sm text-expense">{error}</p>
             ) : null}
             {amountsLocked ? (
               <p className="text-sm text-pretty text-muted-foreground">
@@ -277,10 +331,9 @@ function buildSummary({
   payer: number;
   lines: { id: string; name: string; amount: number }[];
   note: string | null;
-  sumError: string | null;
 } {
   if (!hasTotal || selected.length === 0) {
-    return { payer: 0, lines: [], note: null, sumError: null };
+    return { payer: 0, lines: [], note: null };
   }
 
   if (mode === "equal") {
@@ -299,7 +352,6 @@ function buildSummary({
           : payerConsumes
             ? null
             : "Pagaste por los demás. Tu parte es 0.",
-      sumError: null,
     };
   }
 
@@ -309,16 +361,10 @@ function buildSummary({
     name: friendName(friend),
     amount: Number(friendAmounts[friend.id] || 0),
   }));
-  const matches = sharesMatchTotal(
-    total,
-    payer,
-    lines.map((line) => line.amount),
-  );
 
   return {
     payer,
     lines,
     note: null,
-    sumError: matches ? null : "La suma de las partes tiene que ser el total. Ajusta los montos.",
   };
 }

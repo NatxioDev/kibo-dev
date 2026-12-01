@@ -17,6 +17,8 @@ Gestor personal de ingresos y gastos.
 - Perfil con `@username` único (elegido en onboarding y editable con límite de días), nombre visible editable y avatar de Google
 - Protección de rutas privadas y gate de onboarding (`proxy.ts`)
 - Amigos: buscar por `@username`, enviar/aceptar/rechazar solicitudes y eliminar amistades
+- Gastos compartidos: dividir un gasto entre amigos, liquidar saldos y confirmar pagos pendientes
+  desde una bandeja (`/friends/payments`) y un listado de los gastos (`/friends/expenses`)
 - Dashboard: ingresos, gastos, balance, gastos por categoría y últimas transacciones
 - Filtros de período (este mes / mes pasado / últimos 3 meses) y moneda (BOB / USD)
 - CRUD de transacciones (`source = MANUAL`, `status = CONFIRMED`)
@@ -195,19 +197,31 @@ git push --follow-tags
 | Ruta | Descripción |
 |------|-------------|
 | `/` | Dashboard |
-| `/login` | Iniciar sesión con Google |
+| `/login` | Iniciar sesión con Google o Passkey |
 | `/auth/callback` | Retorno de OAuth (canje del código por la sesión) |
 | `/onboarding` | Elegir `@username` tras el primer login |
-| `/friends` | Buscar amigos, solicitudes y lista de amigos |
+| `/friends` | Resumen de deudas, gastos por clasificar y lista de amigos |
+| `/friends/requests` | Buscar amigos y ver las solicitudes |
+| `/friends/[userId]` | Saldos, pagos pendientes e historial con un amigo |
+| `/friends/payments` | Bandeja de pagos pendientes entre amigos |
+| `/friends/expenses` | Listado de los gastos compartidos |
+| `/friends/expenses/[expenseId]/edit` | Editar un gasto compartido (solo el pagador) |
+| `/friends/debts/new` | Añadir una deuda que te deben |
 | `/transactions` | Listado de transacciones |
-| `/transactions/new` | Nueva transacción |
+| `/transactions/new` | Nueva transacción (también permite dividir un gasto) |
 | `/transactions/[id]` | Detalle de transacción |
 | `/transactions/[id]/edit` | Editar transacción |
+| `/reportes` | Exportar transacciones a CSV / XLSX |
 | `/settings` | Configuración |
 | `/settings/profile` | Editar perfil (`@username` y nombre visible) |
+| `/settings/accounts` | Cuentas financieras (alta, edición y activación) |
 | `/settings/categories` | Categorías |
 | `/settings/payment-methods` | Métodos de pago |
+| `/settings/security` | Passkeys y sesión |
 | `/settings/feedback` | Enviar feedback |
+| `/settings/install` | Instalar la PWA |
+| `/settings/novedades` | Novedades de cada versión |
+| `/privacy` | Política de privacidad |
 
 ## Estructura
 

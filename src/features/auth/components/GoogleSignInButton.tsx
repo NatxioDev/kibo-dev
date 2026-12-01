@@ -9,6 +9,7 @@ import { RedirectOverlay } from "./RedirectOverlay";
 
 type GoogleSignInButtonProps = {
   initialError?: string | null;
+  next?: string | null;
 };
 
 function GoogleIcon() {
@@ -34,8 +35,8 @@ function GoogleIcon() {
   );
 }
 
-export function GoogleSignInButton({ initialError }: GoogleSignInButtonProps) {
-  const { signIn, error, loading, redirecting } = useGoogleSignIn();
+export function GoogleSignInButton({ initialError, next }: GoogleSignInButtonProps) {
+  const { signIn, error, loading, redirecting } = useGoogleSignIn(next);
   const message = error ?? initialError ?? null;
   useReportWelcomeActivity(loading ? "busy" : message ? "error" : "idle");
 

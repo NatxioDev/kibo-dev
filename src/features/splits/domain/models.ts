@@ -104,6 +104,41 @@ export type FriendAlertCounts = {
   requests: number;
   unclassified: number;
   disputes: number;
+  /** Liquidaciones pendientes que el usuario tiene que confirmar. */
+  paymentsToConfirm: number;
+};
+
+/**
+ * Liquidación pendiente en la bandeja de pagos.
+ * `creditor`: el usuario es el acreedor y tiene que confirmar o rechazar.
+ * `debtor`: el usuario pidió el pago y espera que la contraparte lo confirme.
+ */
+export type PendingPayment = {
+  id: string;
+  amount: number;
+  currency: CurrencyCode;
+  role: "creditor" | "debtor";
+  counterparty: FriendProfile;
+  createdAt: string;
+};
+
+/** Gasto compartido visto desde el punto de vista del usuario. */
+export type SharedExpenseSummary = {
+  id: string;
+  totalAmount: number;
+  currency: CurrencyCode;
+  date: string;
+  merchant: string | null;
+  description: string | null;
+  status: ExpenseStatus;
+  isPayer: boolean;
+  /** Parte que le corresponde al usuario dentro del gasto. */
+  myAmount: number;
+  /** False cuando el usuario pagó el gasto pero no consumió. */
+  myConsumes: boolean;
+  /** Estado de la parte del usuario: por clasificar, en revisión o anulada. */
+  myShareStatus: ShareStatus | null;
+  counterparties: FriendProfile[];
 };
 
 export type CurrencyBalance = {

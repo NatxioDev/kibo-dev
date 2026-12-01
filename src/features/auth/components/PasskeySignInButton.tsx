@@ -24,8 +24,8 @@ function PasskeyIcon() {
   );
 }
 
-export function PasskeySignInButton() {
-  const { signIn, error, loading, redirecting } = usePasskeySignIn();
+export function PasskeySignInButton({ next }: { next?: string | null }) {
+  const { signIn, error, loading, redirecting } = usePasskeySignIn(next);
   useReportWelcomeActivity(loading ? "busy" : error ? "error" : "idle");
 
   return (

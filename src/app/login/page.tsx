@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Card } from "@/components/ui/Card";
+import { safeInternalPath } from "@/features/auth/domain/safeRedirect";
 import { GoogleSignInButton } from "@/features/auth/components/GoogleSignInButton";
 import { PasskeySignInButton } from "@/features/auth/components/PasskeySignInButton";
 import { WelcomeScene } from "@/features/welcome/components/WelcomeScene";
@@ -9,9 +10,10 @@ const ERROR_MESSAGES: Record<string, string> = {
 };
 
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
-  const { error } = await searchParams;
+  const { error, next } = await searchParams;
   const errorKey = typeof error === "string" ? error : null;
   const initialError = errorKey ? (ERROR_MESSAGES[errorKey] ?? null) : null;
+  const nextPath = safeInternalPath(typeof next === "string" ? next : null);
 
   return (
     <WelcomeScene
@@ -31,13 +33,13 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
       }
     >
       <Card className="glass-lens flex flex-col gap-3 px-6 py-6">
-        <GoogleSignInButton initialError={initialError} />
+        <GoogleSignInButton initialError={initialError} next={nextPath} />
         <div className="flex items-center gap-3 text-xs text-muted-foreground">
           <span className="h-px flex-1 bg-border" aria-hidden />
           o
           <span className="h-px flex-1 bg-border" aria-hidden />
         </div>
-        <PasskeySignInButton />
+        <PasskeySignInButton next={nextPath} />
       </Card>
     </WelcomeScene>
   );

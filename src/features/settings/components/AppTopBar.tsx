@@ -39,9 +39,11 @@ export function AppTopBar({ profile }: AppTopBarProps) {
           <ReportsLink active={pathname.startsWith("/reportes")} />
           <FriendsLink
             active={pathname.startsWith("/friends")}
+            current={pathname === "/friends"}
             requests={friendAlerts.requests}
             unclassified={friendAlerts.unclassified}
             disputes={friendAlerts.disputes}
+            paymentsToConfirm={friendAlerts.paymentsToConfirm}
           />
           <NotificationsLink
             active={pathname.startsWith("/notifications")}

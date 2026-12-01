@@ -3,17 +3,23 @@ import { Reveal } from "@/components/motion/Reveal";
 import { Stagger } from "@/components/motion/Stagger";
 import { Card } from "@/components/ui/Card";
 import { createServerDependencies } from "@/core/infrastructure/factories/createServerDependencies";
+import { safeInternalPath } from "@/features/auth/domain/safeRedirect";
 import { LogoutButton } from "@/features/auth/components/LogoutButton";
 import { GetCurrentProfile } from "@/features/profile/application/GetCurrentProfile.application";
 import { ProfileAvatar } from "@/features/profile/components/ProfileAvatar";
 import { OnboardingUsernameForm } from "@/features/profile/components/OnboardingUsernameForm";
 
-export default async function OnboardingPage() {
+export default async function OnboardingPage({
+  searchParams,
+}: PageProps<"/onboarding">) {
+  const { next } = await searchParams;
+  const nextPath = safeInternalPath(typeof next === "string" ? next : null) ?? "/";
+
   const { profileRepository } = await createServerDependencies();
   const result = await new GetCurrentProfile(profileRepository).execute();
 
   if (result.success && result.data.username) {
-    redirect("/");
+    redirect(nextPath);
   }
 
   const profile = result.success ? result.data : null;
@@ -44,7 +50,7 @@ export default async function OnboardingPage() {
               Elige tu nombre de usuario. Tus amigos te encontrarán con él y
               podrás cambiarlo después desde Ajustes.
             </p>
-            <OnboardingUsernameForm />
+            <OnboardingUsernameForm next={nextPath} />
           </Card>
         </Reveal>
 
@@ -60,3 +66,4 @@ export default async function OnboardingPage() {
     </main>
   );
 }
+
