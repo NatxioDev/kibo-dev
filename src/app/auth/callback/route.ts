@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 export async function GET(request: NextRequest) {
   const { origin, searchParams } = request.nextUrl;
   const code = searchParams.get("code");
-  const next = safeInternalPath(searchParams.get("next"), ["/settings/qr"]);
+  const next = safeInternalPath(searchParams.get("next"));
 
   if (code) {
     const supabase = await createClient();
@@ -16,5 +16,8 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  return NextResponse.redirect(`${origin}/login?error=oauth`);
+  const retry = new URL("/login", origin);
+  retry.searchParams.set("error", "oauth");
+  if (next) retry.searchParams.set("next", next);
+  return NextResponse.redirect(retry);
 }

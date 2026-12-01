@@ -51,10 +51,11 @@ export async function updateSession(request: NextRequest) {
   const isCallbackRoute = pathname.startsWith("/auth/");
   const isOnboardingRoute = pathname.startsWith("/onboarding");
 
-  const redirectTo = (target: string) => {
+  const redirectTo = (target: string, next?: string) => {
     const url = request.nextUrl.clone();
     url.pathname = target;
     url.search = "";
+    if (next) url.searchParams.set("next", next);
     const response = NextResponse.redirect(url);
     supabaseResponse.cookies
       .getAll()
@@ -72,10 +73,13 @@ export async function updateSession(request: NextRequest) {
       const url = request.nextUrl.clone();
       url.pathname = "/auth/callback";
       url.search = `?code=${encodeURIComponent(code)}`;
+      // Sin la query original: el `code` ya se consume y no debe volver como destino.
+      if (pathname !== "/") url.searchParams.set("next", pathname);
       return NextResponse.redirect(url);
     }
 
-    return isLoginRoute ? supabaseResponse : redirectTo("/login");
+    const next = pathname + request.nextUrl.search;
+    return isLoginRoute ? supabaseResponse : redirectTo("/login", next);
   }
 
   const { data: profile } = await supabase
@@ -87,7 +91,7 @@ export async function updateSession(request: NextRequest) {
   const hasUsername = Boolean(profile?.username);
 
   if (!hasUsername && !isOnboardingRoute) {
-    return redirectTo("/onboarding");
+    return redirectTo("/onboarding", pathname + request.nextUrl.search);
   }
 
   if (hasUsername && (isLoginRoute || isOnboardingRoute)) {

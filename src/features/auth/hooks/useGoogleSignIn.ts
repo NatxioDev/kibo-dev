@@ -4,7 +4,7 @@ import { useEffect, useState, useTransition } from "react";
 import { useDependencyContext } from "@/core/context/dependency/useDependencyContext";
 import { SignInWithGoogle } from "@/features/auth/application/SignInWithGoogle.application";
 
-export function useGoogleSignIn() {
+export function useGoogleSignIn(next?: string | null) {
   const { authRepository } = useDependencyContext();
   const [error, setError] = useState<string | null>(null);
   const [redirecting, setRedirecting] = useState(false);
@@ -22,9 +22,10 @@ export function useGoogleSignIn() {
     setError(null);
 
     startTransition(async () => {
-      const redirectTo = `${window.location.origin}/auth/callback`;
+      const callback = new URL("/auth/callback", window.location.origin);
+      if (next) callback.searchParams.set("next", next);
       const result = await new SignInWithGoogle(authRepository).execute(
-        redirectTo,
+        callback.toString(),
       );
 
       if (!result.success) {

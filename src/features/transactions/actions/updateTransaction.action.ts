@@ -6,6 +6,7 @@ import { UpdateSharedExpense } from "@/features/splits/application/UpdateSharedE
 import { UpdateTransaction } from "@/features/transactions/application/UpdateTransaction.application";
 import type { ServiceResult } from "@/core/domain/ServiceResult";
 import type { TransactionFormValues } from "@/features/transactions/domain/models";
+import { ownsAccount } from "@/features/transactions/domain/accountSelection";
 import type { SplitDraft } from "@/features/splits/domain/models";
 import { splitDraftSchema } from "@/features/splits/schemas/splitSchema";
 import { transactionFormSchema } from "@/features/transactions/schemas/transactionSchema";
@@ -38,7 +39,23 @@ export async function updateTransactionAction(
     };
   }
 
-  const { transactionRepository, splitRepository } = await createServerDependencies();
+  const { transactionRepository, splitRepository, accountRepository } =
+    await createServerDependencies();
+
+  // Al editar se permite la cuenta actual aunque esté inactiva, pero nunca una ajena.
+  if (parsed.data.account_id) {
+    const accounts = await accountRepository.list();
+    const owned = accounts.success
+      ? ownsAccount(parsed.data.account_id, accounts.data.map((account) => account.id))
+      : false;
+    if (!owned) {
+      return {
+        success: false,
+        error: "La cuenta seleccionada no está disponible.",
+      };
+    }
+  }
+
   const result = await new UpdateTransaction(
     transactionRepository,
     splitRepository,

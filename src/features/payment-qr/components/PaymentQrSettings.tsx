@@ -1,14 +1,15 @@
 "use client";
 
-import { useState, useTransition, type FormEvent } from "react";
+import { useEffect, useRef, useState, useTransition, type ChangeEvent, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Alert } from "@/components/ui/Alert";
+import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { ChoiceChip } from "@/components/ui/ChoiceChip";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { inputClassName, labelClassName } from "@/components/ui/Field";
-import { Portal } from "@/components/ui/Portal";
 import { useDependencyContext } from "@/core/context/dependency/useDependencyContext";
 import {
   deletePaymentQrAction,
@@ -26,6 +27,8 @@ import {
   PAYMENT_QR_UPLOAD_INTRO,
 } from "@/features/payment-qr/domain/copy";
 import type { PaymentQrImage } from "@/features/payment-qr/domain/models";
+import { addMonthsToIsoDate, todayInBolivia } from "@/features/payment-qr/domain/validity";
+import { validatePaymentQrFile } from "@/features/payment-qr/domain/validatePaymentQrFile";
 import { createClient } from "@/lib/supabase/client";
 
 type PaymentQrSettingsProps = {
@@ -100,6 +103,46 @@ function PaymentQrForm({
   const [reauthError, setReauthError] = useState<string | null>(null);
   const [pendingForm, setPendingForm] = useState<FormData | null>(null);
   const [consent, setConsent] = useState(false);
+  const [expiresOn, setExpiresOn] = useState(initialExpiry);
+  const [showDatePicker, setShowDatePicker] = useState(Boolean(initialExpiry));
+  const [fileError, setFileError] = useState<string | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [pickedName, setPickedName] = useState<string | null>(null);
+  const dateInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!previewUrl) return;
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [previewUrl]);
+
+  async function onFileChange(event: ChangeEvent<HTMLInputElement>) {
+    const input = event.currentTarget;
+    const file = input.files?.[0] ?? null;
+    setFileError(null);
+    setPreviewUrl(null);
+    setPickedName(null);
+    if (!file) return;
+
+    const result = validatePaymentQrFile(new Uint8Array(await file.arrayBuffer()));
+    if (!result.ok) {
+      setFileError(result.error);
+      input.value = "";
+      return;
+    }
+
+    setPreviewUrl(URL.createObjectURL(file));
+    setPickedName(file.name);
+  }
+
+  function chooseExpiry(months: number | null) {
+    if (months === null) {
+      setExpiresOn("");
+      setShowDatePicker(false);
+      return;
+    }
+    setExpiresOn(addMonthsToIsoDate(todayInBolivia(new Date()), months));
+    setShowDatePicker(true);
+  }
 
   function submitForm(formData: FormData) {
     setError(null);
@@ -123,6 +166,7 @@ function PaymentQrForm({
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (fileError) return;
     const formData = new FormData(event.currentTarget);
     const file = formData.get("file");
     const hasFile = file instanceof File && file.size > 0;
@@ -183,17 +227,38 @@ function PaymentQrForm({
       <Card as="form" onSubmit={onSubmit} className="flex flex-col gap-4 px-5 py-5">
         <p className="text-sm text-pretty text-muted-foreground">{PAYMENT_QR_UPLOAD_INTRO}</p>
         <div className="flex flex-col gap-2">
-          <label htmlFor="payment-qr-file" className={labelClassName}>
-            Imagen
+          <span className={labelClassName}>Imagen</span>
+          <label
+            className="flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-control border border-border bg-surface-muted px-4 text-sm font-semibold text-foreground transition active:scale-[0.99] focus-within:ring-2 focus-within:ring-primary/50"
+          >
+            <input
+              id="payment-qr-file"
+              name="file"
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              disabled={pending}
+              onChange={onFileChange}
+              className="sr-only"
+            />
+            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M3 16.5V19a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-2.5M12 15V3m0 0L7.5 7.5M12 3l4.5 4.5" />
+            </svg>
+            {hasImage ? "Elegir otra imagen" : "Elegir imagen del QR"}
           </label>
-          <input
-            id="payment-qr-file"
-            name="file"
-            type="file"
-            accept="image/png,image/jpeg,image/webp"
-            disabled={pending}
-            className="text-sm text-foreground file:mr-3 file:rounded-control file:border-0 file:bg-surface-muted file:px-3 file:py-2 file:text-sm file:font-semibold file:text-foreground"
-          />
+          {previewUrl ? (
+            <div className="flex flex-col gap-2 rounded-2xl border border-border bg-surface p-3">
+              {/* eslint-disable-next-line @next/next/no-img-element -- vista previa local del archivo elegido */}
+              <img
+                src={previewUrl}
+                alt="Vista previa del QR elegido"
+                className="mx-auto max-h-64 w-auto rounded-xl object-contain"
+              />
+              {pickedName ? (
+                <p className="truncate text-xs text-muted-foreground">{pickedName}</p>
+              ) : null}
+            </div>
+          ) : null}
+          {fileError ? <p className="text-sm text-expense">{fileError}</p> : null}
           <p className="text-sm text-muted-foreground">{PAYMENT_QR_FILE_HINT}</p>
         </div>
         <div className="flex flex-col gap-2">
@@ -212,32 +277,56 @@ function PaymentQrForm({
           />
         </div>
         <div className="flex flex-col gap-2">
-          <label htmlFor="payment-qr-expires" className={labelClassName}>
-            Vigencia manual (opcional)
-          </label>
-          <input
-            id="payment-qr-expires"
-            name="manualExpiresOn"
-            type="date"
-            defaultValue={initialExpiry}
-            min="2000-01-01"
-            max="2100-12-31"
-            disabled={pending}
-            className={inputClassName}
-          />
+          <span className={labelClassName}>¿Hasta cuándo vale?</span>
+          <div className="flex flex-wrap gap-2">
+            <ChoiceChip selected={false} onSelect={() => chooseExpiry(1)} disabled={pending} className="min-h-11 px-4">
+              1 mes
+            </ChoiceChip>
+            <ChoiceChip selected={false} onSelect={() => chooseExpiry(3)} disabled={pending} className="min-h-11 px-4">
+              3 meses
+            </ChoiceChip>
+            <ChoiceChip selected={!showDatePicker} onSelect={() => chooseExpiry(null)} disabled={pending} className="min-h-11 px-4">
+              Sin fecha
+            </ChoiceChip>
+            <ChoiceChip
+              selected={showDatePicker}
+              onSelect={() => {
+                setShowDatePicker(true);
+                requestAnimationFrame(() => dateInputRef.current?.focus());
+              }}
+              disabled={pending}
+              className="min-h-11 px-4"
+            >
+              Elegir fecha
+            </ChoiceChip>
+          </div>
+          {showDatePicker ? (
+            <input
+              ref={dateInputRef}
+              id="payment-qr-expires"
+              name="manualExpiresOn"
+              type="date"
+              value={expiresOn}
+              min="2000-01-01"
+              max="2100-12-31"
+              disabled={pending}
+              onChange={(event) => setExpiresOn(event.target.value)}
+              className={inputClassName}
+            />
+          ) : null}
           <p className="text-sm text-muted-foreground">
             Kibo no lee la imagen. El estado Vigente, Vencido o Vigencia desconocida sale solo de esta fecha.
           </p>
         </div>
         {needsConsent ? (
-          <label className="flex items-start gap-3 text-sm text-pretty text-foreground">
+          <label className="flex min-h-12 cursor-pointer items-start gap-3 py-1 text-sm text-pretty text-foreground">
             <input
               type="checkbox"
               name="consent"
               checked={consent}
               disabled={pending}
               onChange={(event) => setConsent(event.target.checked)}
-              className="mt-1 size-4 shrink-0 accent-primary"
+              className="mt-1 size-5 shrink-0 accent-primary"
             />
             <span>
               {PAYMENT_QR_CONSENT_TEXT}{" "}
@@ -261,44 +350,30 @@ function PaymentQrForm({
         </Button>
       </Card>
 
-      {reauthOpen ? (
-        <Portal>
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-3 sm:items-center">
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="reauth-qr-title"
-            className="w-full max-w-sm rounded-[2rem] border border-border bg-surface p-6 shadow-card"
-          >
-            <h2 id="reauth-qr-title" className="font-display text-xl font-extrabold text-foreground">
-              Confirma que eres tú
-            </h2>
-            <p className="mt-2 text-sm text-pretty text-muted-foreground">{PAYMENT_QR_REPLACE_WARNING}</p>
-            <p className="mt-2 text-sm text-pretty text-muted-foreground">{PAYMENT_QR_GOOGLE_REAUTH_NOTE}</p>
-            {reauthError ? <p className="mt-3 text-sm text-expense">{reauthError}</p> : null}
-            <div className="mt-5 flex flex-col gap-2">
-              <Button type="button" onClick={confirmWithPasskey} loading={pending}>
-                {pending ? "Confirmando…" : "Confirmar con Passkey"}
-              </Button>
-              <Button type="button" variant="secondary" onClick={confirmWithGoogle} disabled={pending}>
-                Confirmar con Google
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={pending}
-                onClick={() => {
-                  setReauthOpen(false);
-                  setPendingForm(null);
-                }}
-              >
-                Cancelar
-              </Button>
-            </div>
-          </div>
+      <BottomSheet
+        open={reauthOpen}
+        title="Confirma que eres tú"
+        description={`${PAYMENT_QR_REPLACE_WARNING} ${PAYMENT_QR_GOOGLE_REAUTH_NOTE}`}
+        onClose={() => {
+          if (pending) return;
+          setReauthOpen(false);
+          setPendingForm(null);
+        }}
+      >
+        {reauthError ? (
+          <p className="mb-4 text-sm text-expense" role="alert">
+            {reauthError}
+          </p>
+        ) : null}
+        <div className="flex flex-col gap-2 pb-2">
+          <Button type="button" size="lg" onClick={confirmWithPasskey} loading={pending}>
+            {pending ? "Confirmando…" : "Confirmar con Passkey"}
+          </Button>
+          <Button type="button" size="lg" variant="secondary" onClick={confirmWithGoogle} disabled={pending}>
+            Confirmar con Google
+          </Button>
         </div>
-        </Portal>
-      ) : null}
+      </BottomSheet>
     </>
   );
 }

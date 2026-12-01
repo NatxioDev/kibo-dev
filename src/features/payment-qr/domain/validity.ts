@@ -31,3 +31,16 @@ export function paymentQrValidity(
   if (manualExpiresOn < today) return "vencido";
   return "vigente";
 }
+
+/** Suma meses a una fecha civil `YYYY-MM-DD`, recortando al último día del mes destino. */
+export function addMonthsToIsoDate(isoDate: string, months: number): string {
+  const [year, month, day] = isoDate.split("-").map(Number);
+  if (!year || !month || !day) return "";
+  const target = new Date(Date.UTC(year, month - 1 + months, 1));
+  const lastDay = new Date(
+    Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0),
+  ).getUTCDate();
+  const safeDay = Math.min(day, lastDay);
+  const targetMonth = String(target.getUTCMonth() + 1).padStart(2, "0");
+  return `${target.getUTCFullYear()}-${targetMonth}-${String(safeDay).padStart(2, "0")}`;
+}
