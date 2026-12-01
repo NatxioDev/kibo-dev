@@ -1,3 +1,20 @@
+## [0.16.0](https://github.com/NatxioDev/kibo-dev/compare/v0.15.0...v0.16.0) (2026-12-01)
+
+### Features
+
+* deep link tras login, cuentas ajenas y mejoras de QR ([4eebb32](https://github.com/NatxioDev/kibo-dev/commit/4eebb3206c7479b301f32d90c2a8887b082228d9))
+* **friends:** add pending payments inbox and shared expenses list ([4558420](https://github.com/NatxioDev/kibo-dev/commit/4558420e14a39a75271492b05cf717d3dd4de502))
+* **friends:** filtrar deudas por saldo (KIBO-138) ([53edcb4](https://github.com/NatxioDev/kibo-dev/commit/53edcb49de3268e08a09c9fcf85cd1c5e132fdd8))
+* **friends:** mostrar saldo con color y ordenar por deuda (KIBO-133) ([4a4d419](https://github.com/NatxioDev/kibo-dev/commit/4a4d4195b5eae9dbfb944e252c32cc1cba64c54f))
+* **friends:** mostrar solicitudes recibidas arriba de /friends (KIBO-132) ([8f227e5](https://github.com/NatxioDev/kibo-dev/commit/8f227e518def9dd759a02872d13306f7f3d7b57d))
+* **ux:** arreglos de seguimiento y categorías en grilla (KIBO-127) ([bf283f8](https://github.com/NatxioDev/kibo-dev/commit/bf283f88f11e891339f9fedbbb73b2cf196924b6))
+* **ux:** quick wins de formularios, amigos y deudas ([d8b462e](https://github.com/NatxioDev/kibo-dev/commit/d8b462e47293273bd39b83419f8684c697d8df91))
+
+### Bug Fixes
+
+* **friends:** el historial siempre abre el detalle (KIBO-137) ([bfe145e](https://github.com/NatxioDev/kibo-dev/commit/bfe145e7cb62ead2aabcc6b4362bf5e80a10158c))
+* **transactions:** mostrar todas las categorias en desktop (KIBO-105) ([3fc2f53](https://github.com/NatxioDev/kibo-dev/commit/3fc2f53a9422193ac4905823aa5d2d2975951585))
+
 ## [0.15.0](https://github.com/NatxioDev/kibo-dev/compare/v0.14.0...v0.15.0) (2026-11-18)
 
 ### Features
