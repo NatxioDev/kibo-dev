@@ -6,9 +6,12 @@ import type {
 import { toCents } from "@/features/splits/domain/splitAmount";
 
 export function balanceToneClass(balance: CurrencyBalance): string {
-  const net = toCents(balance.net);
-  if (net < 0) return "text-expense";
-  if (net > 0) return "text-income";
+  return balanceToneClassForBalances([balance]);
+}
+
+export function balanceToneClassForBalances(balances: CurrencyBalance[]): string {
+  if (balances.some((balance) => toCents(balance.net) < 0)) return "text-expense";
+  if (balances.some((balance) => toCents(balance.net) > 0)) return "text-income";
   return "text-foreground";
 }
 

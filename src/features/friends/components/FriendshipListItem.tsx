@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/Button";
 import { FriendRow, friendName } from "@/features/friends/components/FriendRow";
 import {
   balanceLines,
-  balanceToneClass,
+  balanceToneClassForBalances,
 } from "@/features/splits/components/balanceLines";
 import type { PersonBalance } from "@/features/splits/domain/models";
 import type { Friendship } from "@/features/friends/domain/models/Friendship";
@@ -90,7 +90,7 @@ function FriendBalance({ balance }: { balance: PersonBalance }) {
 
   return (
     <span
-      className={`max-w-[12rem] truncate text-right font-display text-[0.9375rem] font-bold tabular-nums ${balanceToneClass(balance.balances)}`}
+      className={`max-w-[12rem] truncate text-right font-display text-[0.9375rem] font-bold tabular-nums ${balanceToneClassForBalances(balance.balances)}`}
     >
       {lines || "Están a mano"}
     </span>
