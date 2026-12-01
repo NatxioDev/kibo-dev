@@ -5,7 +5,7 @@ import { useState, useTransition } from "react";
 import { useDependencyContext } from "@/core/context/dependency/useDependencyContext";
 import { SignInWithPasskey } from "@/features/auth/application/SignInWithPasskey.application";
 
-export function usePasskeySignIn() {
+export function usePasskeySignIn(next?: string | null) {
   const router = useRouter();
   const { authRepository } = useDependencyContext();
   const [error, setError] = useState<string | null>(null);
@@ -24,7 +24,7 @@ export function usePasskeySignIn() {
       }
 
       setRedirecting(true);
-      router.push("/");
+      router.push(next ?? "/");
       router.refresh();
     });
   }
