@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { showToast } from "@/components/ui/Toast";
 import type { CurrencyCode } from "@/core/domain/value-objects";
 import { friendName } from "@/features/friends/components/FriendRow";
 import type { FriendProfile } from "@/features/friends/domain/models/Friendship";
@@ -37,17 +38,21 @@ export function PendingSettlementCard({
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [rejectOpen, setRejectOpen] = useState(false);
+  const [outcome, setOutcome] = useState<"confirmed" | "rejected" | null>(null);
   const name = friendName(counterparty);
   const theyPayMe = role === "creditor";
 
   function confirm() {
     setError(null);
+    setOutcome("confirmed");
     startTransition(async () => {
       const result = await confirmSettlementAction(settlement.id);
       if (!result.success) {
+        setOutcome(null);
         setError(result.error);
         return;
       }
+      showToast("Pago confirmado");
       notifyFriendAlertsChanged();
       router.refresh();
     });
@@ -55,16 +60,26 @@ export function PendingSettlementCard({
 
   function reject() {
     setError(null);
+    setRejectOpen(false);
+    setOutcome("rejected");
     startTransition(async () => {
       const result = await rejectSettlementAction(settlement.id);
       if (!result.success) {
+        setOutcome(null);
         setError(result.error);
         return;
       }
-      setRejectOpen(false);
+      showToast("Pago rechazado");
       notifyFriendAlertsChanged();
       router.refresh();
     });
+  }
+
+  if (outcome === "confirmed") {
+    return <p className="text-sm font-semibold text-foreground">Pago confirmado.</p>;
+  }
+  if (outcome === "rejected") {
+    return <p className="text-sm font-semibold text-foreground">Pago rechazado.</p>;
   }
 
   return (
@@ -72,7 +87,7 @@ export function PendingSettlementCard({
       <p className="text-sm text-pretty text-foreground">
         {theyPayMe
           ? `${name} dice que te pagó ${formatMoneyAmount(settlement.amount, settlement.currency)}.`
-          : `Esperando que ${name} confirme tu pago de ${formatMoneyAmount(settlement.amount, settlement.currency)}.`}
+          : `Falta que ${name} confirme tu pago de ${formatMoneyAmount(settlement.amount, settlement.currency)}.`}
       </p>
       {error ? <Alert>{error}</Alert> : null}
       {meta ? <p className="text-sm text-muted-foreground">{meta}</p> : null}

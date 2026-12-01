@@ -19,7 +19,7 @@ export function notifyFriendAlertsChanged() {
 }
 
 /**
- * Hook del cliente que cuenta solicitudes de amistad, gastos por clasificar, deudas en revisión
+ * Hook del cliente que cuenta solicitudes de amistad, gastos para revisar, deudas en disputa
  * y pagos pendientes de confirmar.
  * Se mantiene en el cliente porque:
  * - Se actualiza automáticamente cuando cambia la ruta (refreshKey)

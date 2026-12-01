@@ -46,6 +46,12 @@ export default async function SettingsPage() {
             subtitle="Passkeys para entrar sin contraseña"
             href="/settings/security"
           />
+          <ListRow
+            icon="🔔"
+            title="Notificaciones"
+            subtitle="Estado del dispositivo y preferencias"
+            href="/settings/notifications"
+          />
         </ListGroup>
       </Reveal>
 
@@ -69,6 +75,12 @@ export default async function SettingsPage() {
             subtitle="Tarjetas, efectivo, QR…"
             href="/settings/payment-methods"
           />
+          <ListRow
+            icon="▣"
+            title="QR de cobro"
+            subtitle="La imagen de tu banco, para quienes te deben"
+            href="/settings/qr"
+          />
         </ListGroup>
       </Reveal>
 
@@ -83,6 +95,7 @@ export default async function SettingsPage() {
           />
           <ListRow icon="💬" title="Enviar feedback" href="/settings/feedback" />
           <ListRow icon="🔒" title="Privacidad" href="/privacy" />
+          <ListRow icon="📄" title="Términos" href="/terms" />
         </ListGroup>
       </Reveal>
 

@@ -1,14 +1,24 @@
 import { notFound } from "next/navigation";
 import { Alert } from "@/components/ui/Alert";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
 import { PageHeader } from "@/components/PageHeader";
 import { PageShell } from "@/components/PageShell";
 import { Reveal } from "@/components/motion/Reveal";
 import { ListGroup, ListRow } from "@/components/ui/ListGroup";
 import { createServerDependencies } from "@/core/infrastructure/factories/createServerDependencies";
+import { ListFriendships } from "@/features/friends/application/ListFriendships.application";
 import { friendName } from "@/features/friends/components/FriendRow";
-import { balanceLines } from "@/features/splits/components/balanceLines";
+import { RemoveFriendSection } from "@/features/friends/components/RemoveFriendSection";
+import { DebtPaymentQr } from "@/features/payment-qr/components/DebtPaymentQr";
+import { balanceLines, balanceToneClass } from "@/features/splits/components/balanceLines";
 import { SettlementPanel } from "@/features/splits/components/SettlementPanel";
+import { toCents } from "@/features/splits/domain/splitAmount";
 import { formatMoneyAmount, formatTransactionDate } from "@/features/transactions/components/formatters";
+
+export const metadata = {
+  robots: { index: false, follow: false },
+};
 
 type FriendDetailPageProps = {
   params: Promise<{ userId: string }>;
@@ -18,8 +28,11 @@ export default async function FriendDetailPage({ params }: FriendDetailPageProps
   const { userId } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(userId)) notFound();
 
-  const { splitRepository } = await createServerDependencies();
-  const result = await splitRepository.friendDetail(userId);
+  const { splitRepository, friendshipRepository } = await createServerDependencies();
+  const [result, friendships] = await Promise.all([
+    splitRepository.friendDetail(userId),
+    new ListFriendships(friendshipRepository).execute(),
+  ]);
   if (!result.success) {
     if (result.error === "No encontramos a esa persona.") notFound();
     return (
@@ -33,6 +46,14 @@ export default async function FriendDetailPage({ params }: FriendDetailPageProps
   const { profile, balances, history, pendingSettlements, isFriend } = result.data;
   const name = friendName(profile);
   const lines = balanceLines(balances);
+  const owed = balances.filter((balance) => toCents(balance.net) < 0);
+  const balanceHint =
+    owed.length > 0
+      ? owed.map((balance) => formatMoneyAmount(Math.abs(balance.net), balance.currency)).join(" · ")
+      : null;
+  const friendshipId = friendships.success
+    ? (friendships.data.friends.find((item) => item.friend.id === profile.id)?.id ?? null)
+    : null;
 
   return (
     <PageShell>
@@ -46,28 +67,55 @@ export default async function FriendDetailPage({ params }: FriendDetailPageProps
             ) : isFriend ? (
               "Amigo"
             ) : (
-              "Saldo anterior"
+              "Ex amigo"
             )
           }
         />
       </Reveal>
 
       <Reveal>
-        <p className="text-pretty text-lg font-semibold tabular-nums text-foreground">
-          {lines.length > 0 ? lines.join(" · ") : "Están a mano"}
-        </p>
+        <Card className="flex flex-col gap-4 px-5 py-5">
+          <p className="font-display text-3xl font-extrabold tracking-tight text-pretty tabular-nums">
+            {lines.length > 0
+              ? lines.map((line, index) => (
+                  <span
+                    key={balances[index].currency}
+                    className={balanceToneClass(balances[index])}
+                  >
+                    {line}
+                    {index < lines.length - 1 ? " · " : ""}
+                  </span>
+                ))
+              : "Están a mano"}
+          </p>
+          <SettlementPanel
+            profile={profile}
+            balances={balances}
+            pending={pendingSettlements}
+          />
+          {isFriend ? (
+            <Button
+              href={`/friends/debts/new?friend=${profile.id}`}
+              variant="secondary"
+              className="w-full"
+            >
+              Añadir deuda con {name}
+            </Button>
+          ) : null}
+        </Card>
       </Reveal>
 
-      <Reveal>
-        <SettlementPanel
-          profile={profile}
-          balances={balances}
-          pending={pendingSettlements}
-        />
-      </Reveal>
+      {owed.length > 0 ? (
+        <Reveal>
+          <DebtPaymentQr ownerId={profile.id} ownerName={name} balanceHint={balanceHint} />
+        </Reveal>
+      ) : null}
 
       <Reveal>
-        <ListGroup title="Historial" footer="Las deudas no se borran: si un gasto cambia, queda la anulación.">
+        <ListGroup
+          title="Historial"
+          footer="Las deudas no se borran. Si un gasto cambia, el registro se queda."
+        >
           {history.length === 0 ? (
             <li className="px-4 py-4 text-sm text-muted-foreground">Todavía no comparten gastos.</li>
           ) : (
@@ -75,8 +123,8 @@ export default async function FriendDetailPage({ params }: FriendDetailPageProps
               <ListRow
                 key={event.id}
                 href={
-                  event.iAmPayer && event.expenseId && event.shareStatus !== "voided"
-                    ? `/friends/expenses/${event.expenseId}/edit`
+                  event.expenseId && event.shareStatus !== "voided"
+                    ? `/friends/expenses/${event.expenseId}`
                     : undefined
                 }
                 title={historyTitle(event, name)}
@@ -92,6 +140,12 @@ export default async function FriendDetailPage({ params }: FriendDetailPageProps
           )}
         </ListGroup>
       </Reveal>
+
+      {isFriend && friendshipId ? (
+        <Reveal>
+          <RemoveFriendSection friendshipId={friendshipId} friendName={name} />
+        </Reveal>
+      ) : null}
     </PageShell>
   );
 }
@@ -113,8 +167,8 @@ function historyTitle(
     }
     return event.theyOwe ? `${name} te pagó` : `Le pagaste a ${name}`;
   }
-  if (event.shareStatus === "voided") return "Gasto anulado";
-  if (event.shareStatus === "disputed") return "En revisión";
+  if (event.shareStatus === "voided") return "Gasto eliminado";
+  if (event.shareStatus === "disputed") return `En disputa con ${name}`;
   const label = event.merchant?.trim() || "Gasto compartido";
   return event.iAmPayer ? label : `Tu parte · ${label}`;
 }
@@ -130,8 +184,8 @@ function historySubtitle(event: {
   const date = formatTransactionDate(event.date);
   if (event.kind === "payment") return date;
   if (event.shareStatus === "voided") return `${date} · quedó en el historial`;
-  if (event.shareStatus === "pending") return `${date} · por clasificar`;
-  if (event.shareStatus === "disputed") return `${date} · no reconocido`;
+  if (event.shareStatus === "pending") return `${date} · para revisar`;
+  if (event.shareStatus === "disputed") return `${date} · en disputa`;
   if (event.iAmPayer && event.theyOwe) return `${date} · te debe esta parte`;
   return event.description?.trim() ? `${date} · ${event.description.trim()}` : date;
 }

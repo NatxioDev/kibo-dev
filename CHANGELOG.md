@@ -1,3 +1,31 @@
+## [0.15.0](https://github.com/NatxioDev/kibo-dev/compare/v0.14.0...v0.15.0) (2026-11-18)
+
+### Features
+
+* add settlements notifications ([7442102](https://github.com/NatxioDev/kibo-dev/commit/7442102018ff9a848d48a0d5780882d2c4b48160))
+* **debts:** add notifications for debts ([64453c9](https://github.com/NatxioDev/kibo-dev/commit/64453c90cc02c5ac1372d250f9e6cfd93dc528c7))
+* **notification:** add notification suscription ([2f242ea](https://github.com/NatxioDev/kibo-dev/commit/2f242ea058cc36ecb5ad8979d27efb41f7246d16))
+* **notification:** add push notifications ([549d7b6](https://github.com/NatxioDev/kibo-dev/commit/549d7b6397254b395de11bf399defe91f386f33f))
+* **notify:** create supabase events ([e9fdbd7](https://github.com/NatxioDev/kibo-dev/commit/e9fdbd79227fa6372ed43f834b6c146462bbd681))
+
+## [0.14.0](https://github.com/NatxioDev/kibo-dev/compare/v0.13.0...v0.14.0) (2026-11-17)
+
+### Features
+
+* **terms:** add the public terms and conditions page ([e6778e2](https://github.com/NatxioDev/kibo-dev/commit/e6778e20c9ddc2908ca7a4cc847eb1c839b161ed))
+
+## [0.13.0](https://github.com/NatxioDev/kibo-dev/compare/v0.12.0...v0.13.0) (2026-11-17)
+
+### Features
+
+* **notifications:** foundation del notification center (KIBO-97) ([78e4451](https://github.com/NatxioDev/kibo-dev/commit/78e44515941c0b45262ef89249fdab25b4b6d26e))
+* **payment-qr:** store one bank QR per user ([1260efe](https://github.com/NatxioDev/kibo-dev/commit/1260efe877bfef8a3f70f3dbadce26a33b95feb9))
+
+### Bug Fixes
+
+* **friends:** estrechar ServiceResult al mostrar alert de splits ([dd75a0e](https://github.com/NatxioDev/kibo-dev/commit/dd75a0e899f9a9493e46c258c32dc335294a531b))
+* **splits:** restaurar grant de can_read_shared_expense ([3be9adc](https://github.com/NatxioDev/kibo-dev/commit/3be9adca1c17261db0c563dc3c871f6547f4cca4))
+
 ## [0.12.0](https://github.com/NatxioDev/kibo-dev/compare/v0.11.0...v0.12.0) (2026-10-07)
 
 ### Features

@@ -6,11 +6,13 @@ import { KiboLogo } from "@/components/ui/KiboLogo";
 import { useWhatsNew } from "@/features/changelog/hooks/useWhatsNew";
 import { FriendsLink } from "@/features/friends/components/FriendsLink";
 import { useFriendAlerts } from "@/features/friends/hooks/usePendingFriendRequests";
+import { NotificationsLink } from "@/features/notifications/components/NotificationsLink";
+import { useUnreadNotifications } from "@/features/notifications/hooks/useUnreadNotifications";
 import type { CurrentProfile } from "@/features/profile/domain/models/Profile";
 import { ReportsLink } from "@/features/reports/components/ReportsLink";
 import { ProfileLink } from "@/features/settings/components/ProfileLink";
 
-const HIDDEN_PREFIXES = ["/login", "/auth", "/onboarding", "/settings", "/privacy"];
+const HIDDEN_PREFIXES = ["/login", "/auth", "/onboarding", "/settings", "/privacy", "/terms"];
 
 type AppTopBarProps = {
   profile: CurrentProfile | null;
@@ -20,6 +22,7 @@ export function AppTopBar({ profile }: AppTopBarProps) {
   const pathname = usePathname();
   const hidden = HIDDEN_PREFIXES.some((prefix) => pathname.startsWith(prefix));
   const friendAlerts = useFriendAlerts(!hidden, pathname);
+  const unread = useUnreadNotifications(!hidden, pathname);
   const { hasUnseen } = useWhatsNew();
 
   if (hidden) {
@@ -41,6 +44,10 @@ export function AppTopBar({ profile }: AppTopBarProps) {
             unclassified={friendAlerts.unclassified}
             disputes={friendAlerts.disputes}
             paymentsToConfirm={friendAlerts.paymentsToConfirm}
+          />
+          <NotificationsLink
+            active={pathname.startsWith("/notifications")}
+            unread={unread}
           />
           <ProfileLink
             avatarUrl={profile?.avatar_url}
