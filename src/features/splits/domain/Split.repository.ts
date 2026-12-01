@@ -4,11 +4,13 @@ import type {
   ExpenseEditContext,
   FriendSplitDetail,
   HomeDebtSummary,
+  PendingPayment,
   PersonBalance,
   ResolvedSplit,
   ServiceResult,
   SettlementWriteResult,
   SharedExpenseDetail,
+  SharedExpenseSummary,
   SplitWriteResult,
   TransactionSplitLink,
 } from "@/features/splits/domain/models";
@@ -49,6 +51,9 @@ export interface SplitRepository {
   countAttention(): Promise<
     ServiceResult<{ unclassified: number; disputes: number }>
   >;
+  countPendingPayments(): Promise<ServiceResult<number>>;
+  listPendingPayments(): Promise<ServiceResult<PendingPayment[]>>;
+  listSharedExpenses(): Promise<ServiceResult<SharedExpenseSummary[]>>;
   listAttention(): Promise<ServiceResult<AttentionShare[]>>;
   listPersonBalances(): Promise<ServiceResult<PersonBalance[]>>;
   homeSummary(currency: CurrencyCode): Promise<ServiceResult<HomeDebtSummary>>;

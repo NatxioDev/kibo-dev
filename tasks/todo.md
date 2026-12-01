@@ -1,492 +1,226 @@
-# Tareas: KIBO-84 Mascota Kibo animada y animación de carga
+# Tareas: Bandeja de pagos compartidos y listado de gastos
 
-Spec: `docs/specs/KIBO-84-mascota-kibo.md` · Plan: `tasks/plan.md`
+Spec: `docs/specs/friends-payments-inbox.md` · Plan: `tasks/plan.md`
 
-Comandos: `bun run lint` · `bun run test` · `bun run build` · `bun dev` → `/dev/mascota`
+Comandos: `bun run lint` · `bun run test` · `bun run build` · `bun dev`
 
 Antes de cada tarea que toque Next.js, leer la guía relevante en `node_modules/next/dist/docs/`.
-Referencia visual: demo v3 y hoja de estados adjuntas en Linear.
 
 ---
 
-## Task 0: Rama de trabajo
+## Fase 1: Dominio y datos
 
-- [x] Crear `yamilignaciopazsea/kibo-84-mascota-kibo-animada-y-animacion-de-carga` desde `origin/release/v0.10.0`.
+## Task 1: Tipos de dominio y contrato del repositorio
 
----
-
-## Fase 0: Riesgos y base
-
-## Task 1: Spike de morph de ojos en Safari iOS
-
-**Description:** Portar solo el estado `feliz` (cuerpo + morph de ojos con `d: path()`) a un
-componente provisional y probarlo en Safari iOS, Safari macOS, Chrome y Firefox. El resultado
-decide si los morphs de ojos quedan en CSS o pasan a `motion`.
-
-**Estado:** CSS `d` falla en Safari macOS (probado por Yamil). Decisión: `motion.path` animando
-el atributo `d`. Bloque de prueba en `/dev/mascota` ya usa `motion` (Chromium OK); falta
-reconfirmar en Safari.
+**Description:** Agregar `PendingPayment` y `SharedExpenseSummary` a
+`src/features/splits/domain/models.ts`, y los métodos `listPendingPayments()`,
+`listSharedExpenses()` y `countPendingPayments()` a la interfaz `SplitRepository`.
 
 **Acceptance criteria:**
-- [x] Hay evidencia del comportamiento en Safari (macOS: CSS `d` no anima ni dibuja el path).
-- [x] La decisión (`motion`) queda anotada en la sección "Decisión técnica" de la spec.
-- [x] Safari confirma que la versión con `motion` anima (`EyeMorphProbe` en `/dev/mascota`).
-- [x] El código del spike se descarta o se convierte en la base de la tarea 8.
+- [x] `PendingPayment` tiene id, amount, currency, role (`creditor` | `debtor`),
+      counterparty (`FriendProfile`) y createdAt.
+- [x] `SharedExpenseSummary` tiene id, totalAmount, currency, date, merchant, description, status,
+      isPayer, myAmount, myConsumes, myShareStatus y counterparties (`FriendProfile[]`).
+- [x] `SplitRepository` declara los tres métodos nuevos.
 
 **Verification:**
-- [ ] Manual check: los ojos pasan de píldora a arco `^` en los 4 navegadores.
-
-**Dependencies:** None
+- [x] Typecheck: `bunx tsc --noEmit -p .`
 
 **Files likely touched:**
-- `src/app/dev/mascota/page.tsx` (provisional)
-- `docs/specs/KIBO-84-mascota-kibo.md`
-
-**Estimated scope:** XS
-
----
-
-## Task 2: Configurar Vitest
-
-**Description:** Agregar Vitest como devDependency con alias `@` → `src` y scripts `test` y
-`test:watch`, más un test trivial que confirme que la configuración funciona.
-
-**Acceptance criteria:**
-- [x] `bun add -d vitest` agregado; `vitest.config.ts` con `resolve.alias` y `environment: "node"`.
-- [x] Scripts `"test": "vitest run"` y `"test:watch": "vitest"` en `package.json`.
-- [x] `bun run test` corre y pasa (`semver.test.ts`, 3 tests); `bun run build` no incluye los tests.
-
-**Verification:**
-- [ ] Tests pass: `bun run test`
-- [ ] Build succeeds: `bun run build`
-
-**Dependencies:** None
-
-**Files likely touched:**
-- `package.json`, `bun.lock`
-- `vitest.config.ts`
-- `tsconfig.json` (solo si hace falta incluir tipos de Vitest)
+- `src/features/splits/domain/models.ts`
+- `src/features/splits/domain/Split.repository.ts`
 
 **Estimated scope:** S
 
 ---
 
-## Task 3: `KiboLoader` y página `/dev/mascota`
+## Task 2: Implementaciones en `SupabaseSplit.repository`
 
-**Description:** Crear `KiboLoader` con variantes `screen` (Kibo rueda, 1.5 s) y `compact` (arco
-que gira, 1 s) portando `cgA`/`cgB` de la demo, con reduced motion (pulso de opacidad), a11y y
-la variable `--mascot-ink`. Crear la página de showcase que muestra el loader en todos los tamaños.
-
-**Acceptance criteria:**
-- [x] `<KiboLoader variant size label className />` es Server Component, con `role="status"` y `aria-label` (`label={null}` lo vuelve decorativo).
-- [x] Loop sin saltos en ambas variantes; legible a 48/32/24/20 px.
-- [x] Con `prefers-reduced-motion: reduce` no hay rotación; solo pulso de opacidad de 2 s.
-- [x] `--mascot-ink` definido en `:root` y `.dark` en `globals.css` y usado por el loader.
-- [x] `/dev/mascota` llama a `notFound()` en producción (no probado en vivo: sin sesión el proxy redirige a `/login` antes).
-
-**Verification:**
-- [ ] Build succeeds: `bun run build`
-- [ ] Manual check: `/dev/mascota` en claro y oscuro, con reduced motion emulado en DevTools.
-
-**Dependencies:** None
-
-**Files likely touched:**
-- `src/components/mascot/KiboLoader.tsx`
-- `src/components/mascot/KiboLoader.module.css`
-- `src/components/mascot/shapes.ts`
-- `src/app/globals.css`
-- `src/app/dev/mascota/page.tsx`
-
-**Estimated scope:** M
-
----
-
-## Checkpoint A: Base
-
-- [ ] `bun run lint`, `bun run test` y `bun run build` en verde
-- [ ] Loader revisado en `/dev/mascota` (tamaños, claro/oscuro, reduced motion)
-- [ ] Revisión con el equipo antes de seguir
-
----
-
-## Fase 1: Reemplazo de spinners
-
-## Task 4: `Button loading` + `ConfirmDialog`
-
-**Description:** Agregar la prop opcional `loading` a `Button`, que antepone un `KiboLoader
-compact` y pone `disabled` y `aria-busy`. `ConfirmDialog` pasa `loading` a su botón de confirmar.
+**Description:** Implementar los tres métodos con consultas `SELECT` dedicadas (no `loadGraph()`).
+`listPendingPayments` trae los `settlements` pendientes con el perfil de la contraparte;
+`listSharedExpenses` trae los `shared_expenses` del usuario con los shares embebidos, agrupados
+por gasto; `countPendingPayments` cuenta con `head: true` los pendientes donde el usuario es
+acreedor.
 
 **Acceptance criteria:**
-- [x] `loading` es opcional; los usos actuales de `Button` no cambian.
-- [x] El loader toma un tamaño acorde al `size` del botón (sm 16, md 18, lg 20 px).
-- [x] Todos los diálogos que usan `ConfirmDialog` muestran el loader mientras confirman.
-- [x] Test `Button.test.tsx`: `disabled`, `aria-busy` y loader decorativo (sin `role="status"` anidado).
-- [x] Revisión visual en `/dev/mascota` → "Botones con loading".
-
-**Verification:**
-- [ ] Build succeeds: `bun run build`
-- [ ] Manual check: borrar una transacción y desactivar una cuenta muestran el loader en el botón.
-
-**Dependencies:** Task 3
-
-**Files likely touched:**
-- `src/components/ui/Button.tsx`
-- `src/components/ui/ConfirmDialog.tsx`
-- `src/app/dev/mascota/page.tsx`
-
-**Estimated scope:** S
-
----
-
-## Task 5: Login con loader y eliminar `AuthSpinner`
-
-**Description:** Reemplazar `AuthSpinner` por `KiboLoader compact` en los botones de Google y
-Passkey, y mostrar `KiboLoader screen` superpuesto a la tarjeta de login mientras se redirige.
-
-**Acceptance criteria:**
-- [x] `AuthSpinner.tsx` eliminado y sin referencias.
-- [x] Botones con `Button loading`; los hooks exponen `redirecting` (se activa al tener éxito y
-      queda hasta que cambia la página; Google lo resetea en `pageshow` si vuelve desde caché).
-- [x] Mientras redirige se muestra `RedirectOverlay` (loader de pantalla + texto con `role="status"`, en `Portal`).
-- [x] Si el inicio de sesión falla, el loader desaparece y se muestra el error como hoy (probado con Passkey en localhost).
-- [x] Ver el overlay en un inicio de sesión real con Google y con Passkey (validado por Nacho;
-  texto cambiado a "Iniciando sesión con Google…").
-
-**Verification:**
-- [ ] Build succeeds: `bun run build`
-- [x] Manual check: login con Google y con Passkey (éxito y cancelación).
-
-**Dependencies:** Task 3
-
-**Files likely touched:**
-- `src/features/auth/components/GoogleSignInButton.tsx`
-- `src/features/auth/components/PasskeySignInButton.tsx`
-- `src/features/auth/components/AuthSpinner.tsx` (eliminar)
-- `src/app/login/page.tsx`
-
-**Estimated scope:** S
-
----
-
-## Task 6: Export de reportes, formulario y filtros de transacciones
-
-**Description:** Reemplazar el spinner de `ExportReportButton` por `KiboLoader compact`, y usar
-el loader inline en `TransactionForm` (`loadingOptions`) y junto al contador de
-`TransactionListFilters` (`isPending`), manteniendo la opacidad actual de la lista.
-
-**Acceptance criteria:**
-- [x] Ningún `animate-spin` en estos archivos.
-- [x] Los `aria-live` / `aria-busy` existentes se conservan.
-- [x] Los botones de submit de los formularios de cuentas, categorías y métodos de pago usan `Button loading`
-  (también transacciones, feedback, perfil y liquidaciones).
-- [x] `TransactionForm` (`loadingOptions`) mantiene `ChipSkeleton`: se decidió conservar los skeletons.
-
-**Verification:**
-- [x] Typecheck y lint: `bunx tsc --noEmit -p .`, `bun run lint`
-- [ ] Manual check: exportar CSV/XLSX, abrir "nueva transacción", cambiar filtros.
-
-**Dependencies:** Task 4
-
-**Files likely touched:**
-- `src/features/reports/components/ExportReportButton.tsx`
-- `src/features/transactions/components/TransactionForm.tsx`
-- `src/features/transactions/components/TransactionListFilters.tsx`
-- `src/features/accounts/components/AccountForm.tsx` (y equivalentes si aplica)
-
-**Estimated scope:** M
-
----
-
-## Task 7: Lista de Passkeys y búsqueda de amigos
-
-**Description:** Mostrar `KiboLoader compact` junto a los textos "Cargando Passkeys…" y "Buscando…".
-
-**Acceptance criteria:**
-- [x] El texto sigue visible junto al loader.
-- [x] El loader desaparece al terminar la carga o la búsqueda.
-
-**Verification:**
-- [x] Typecheck y lint: `bunx tsc --noEmit -p .`, `bun run lint`
-- [ ] Manual check: `/settings/security` y búsqueda en `/friends`.
-
-**Dependencies:** Task 3
-
-**Files likely touched:**
-- `src/features/auth/components/PasskeyList.tsx`
-- `src/features/friends/components/FriendSearch.tsx`
-
-**Estimated scope:** XS
-
----
-
-## Checkpoint B: Sin spinners
-
-- [x] `rg -n "animate-spin|AuthSpinner" src` sin resultados
-- [x] lint + test + build en verde
-- [ ] Recorrido manual: login, transacciones, reportes, settings, amigos, diálogos
-
----
-
-## Fase 2: Mascota y marca
-
-## Task 8: `KiboMascot` base + estados tranquilos
-
-**Description:** Crear `KiboMascot` (Client Component) con la estructura SVG de la demo (sombra,
-cuerpo, ojos) y los estados `idle`, `feliz`, `durmiendo` y `pensando`, usando la técnica que
-definió el spike. Incluye pose estática por estado para reduced motion.
-
-**Acceptance criteria:**
-- [x] `<KiboMascot mood size shadow className />` con `aria-hidden`.
-- [x] Los 4 estados coinciden con la hoja v3 en `/dev/mascota`.
-- [x] Sombra y extras (z, puntitos) se ocultan en tamaños ≤ 32 px.
-- [x] Con reduced motion cada estado muestra su pose característica quieta.
-- [x] `usePrefersReducedMotion` (con `useSyncExternalStore`) en vez de `useReducedMotion`: el de
-  motion lee la preferencia en el primer render y la hidratación dejaba el `d` del servidor.
+- [x] `listPendingPayments` devuelve los pendientes con `role` calculado según si el usuario es
+      acreedor o deudor, ordenados del más nuevo al más viejo.
+- [x] `listSharedExpenses` devuelve un item por gasto, con la parte del usuario (`myAmount`) y las
+      contrapartes, ordenado por fecha descendente.
+- [x] `countPendingPayments` cuenta solo los pendientes donde el usuario es acreedor.
+- [x] Las consultas se apoyan en RLS; no se filtran por `user_id` en el cliente.
+- [x] Sin llamadas a `loadGraph()` en los tres métodos.
 
 **Verification:**
 - [x] Typecheck y lint
-- [x] Manual check: comparación con la hoja v3 en claro/oscuro y con reduced motion (Chrome).
-- [x] Manual check: Safari.
-
-**Dependencies:** Task 1, Task 3
+- [x] Las tres consultas responden 200 contra el PostgREST real (embed `shared_expense_shares`
+      incluido); el conteo con `head` + `count=exact` devuelve el número.
 
 **Files likely touched:**
-- `src/components/mascot/KiboMascot.tsx`
-- `src/components/mascot/KiboMascot.module.css`
-- `src/components/mascot/shapes.ts`
-- `src/components/mascot/types.ts`
-- `src/app/dev/mascota/page.tsx`
+- `src/features/splits/infrastructure/supabase/SupabaseSplit.repository.ts`
 
 **Estimated scope:** M
 
 ---
 
-## Task 9: Estados expresivos + calma automática
+## Fase 2: Aviso
 
-**Description:** Agregar `sorprendido`, `preocupado`, `guino` y `mareado` (con gotita y
-destellos), e implementar la calma automática: los estados expresivos (incluido `feliz`) se
-reproducen 2 ciclos y vuelven a `idle` con `onAnimationEnd`.
+## Task 3: Badge con pagos por confirmar
+
+**Description:** Agregar `paymentsToConfirm` a `FriendAlertCounts`, incluirlo en
+`countFriendAlertsAction`, exponerlo en `useFriendAlerts` y renderizarlo en `FriendsLink`. El
+badge pasa a ser un enlace a `/friends/payments` cuando hay pagos por confirmar; el ícono de
+amigos sigue apuntando a `/friends`.
 
 **Acceptance criteria:**
-- [x] Los 8 estados en alcance coinciden con la hoja v3.
-- [x] `feliz`, `sorprendido`, `preocupado`, `guino` y `mareado` vuelven a `idle` tras 2 ciclos; `idle`, `durmiendo` y `pensando` siguen en loop.
-- [x] Cambiar la prop `mood` reinicia el ciclo del nuevo estado.
-- [x] Con reduced motion no hay `animationend`: el estado expresivo queda en su pose.
+- [x] `countFriendAlertsAction` devuelve `paymentsToConfirm`.
+- [x] `FriendsLink` incluye el conteo en el `aria-label` y muestra el número de lo que abre.
+- [x] El badge es un enlace a `/friends/payments` cuando `paymentsToConfirm > 0`; si no, se
+      mantiene como indicador no interactivo con el agregado de siempre.
+- [x] `AppTopBar` pasa el nuevo valor y `aria-current` solo marca la ruta exacta.
+- [x] Confirmar o rechazar un pago refresca los contadores de la barra superior.
 
 **Verification:**
 - [x] Typecheck y lint
-- [x] Manual check: en `/dev/mascota`, cada estado expresivo vuelve a idle (6 s; mareado 4.8 s); botón para repetir.
-
-**Dependencies:** Task 8
+- [ ] Manual: el badge cambia al crear una liquidación pendiente y el enlace lleva a la bandeja
 
 **Files likely touched:**
-- `src/components/mascot/KiboMascot.tsx`
-- `src/components/mascot/KiboMascot.module.css`
-- `src/components/mascot/shapes.ts`
-- `src/app/dev/mascota/page.tsx`
+- `src/features/splits/domain/models.ts`
+- `src/features/splits/actions/split.action.ts`
+- `src/features/friends/hooks/usePendingFriendRequests.ts`
+- `src/features/friends/components/FriendsLink.tsx`
+- `src/features/settings/components/AppTopBar.tsx`
+- `src/features/splits/components/PendingSettlementCard.tsx`
 
-**Estimated scope:** M
+**Estimated scope:** S
 
 ---
 
-## Task 10: `KiboLogo` v3
+## Fase 3: Pantallas
 
-**Description:** Reemplazar la "o" del wordmark por la v3 (aro dorado más fino, mitad
-`var(--mascot-ink)`, ojos píldora) usando el SVG del logotipo v3 de la demo.
+## Task 4: Extraer `PendingSettlementCard`
+
+**Description:** Mover la tarjeta de pago pendiente de `SettlementPanel.tsx` a
+`src/features/splits/components/PendingSettlementCard.tsx`, con props explícitas
+(`settlement`, `counterparty`, `role`) para que sirva tanto en el panel del amigo como en la
+bandeja.
 
 **Acceptance criteria:**
-- [x] `AppTopBar` y `WelcomeHero` muestran el logo v3 sin cambios de layout (mismo `viewBox`).
-- [x] Las letras siguen usando `currentColor`; la "o" se ve bien en claro y oscuro.
+- [x] El componente no depende del `profile` del amigo: recibe la contraparte y el rol.
+- [x] `SettlementPanel` lo usa y su comportamiento no cambia.
 
 **Verification:**
 - [x] Typecheck y lint
-- [x] Manual check: top bar en ambos temas (bienvenida usa el mismo componente).
-
-**Dependencies:** Task 3
+- [ ] Manual: `/friends/[userId]` confirma y rechaza igual que antes
 
 **Files likely touched:**
-- `src/components/ui/KiboLogo.tsx`
-
-**Estimated scope:** XS
-
----
-
-## Task 11: Assets de marca, favicon y script `brand:icons`
-
-**Description:** Actualizar los SVG de `public/brand` a la "o" v3, crear `scripts/brand-icons.ts`
-que rasteriza PNG e ICO con `sharp` o `rsvg-convert`, regenerar todos los íconos y versionar sus
-nombres para invalidar caché.
-
-**Acceptance criteria:**
-- [x] SVG actualizados: `favicon`, `app-icon`, `app-icon-maskable`, `isotipo`, `imagotipo*`, `isologo*`
-  (generados desde `shapes.ts` y `brand/logoPaths.ts`; `logotipo*` no lleva cara y no cambia).
-- [x] `favicon-v3.svg` elige la tinta con `@media (prefers-color-scheme: dark)`; íconos con fondo tinta usan `#2b2619` en la mitad de la cara.
-- [x] PNG regenerados (32, 180, 192, 512, maskable 512) con sufijo `-v3` y `src/app/favicon.ico` (16/32/48) reemplazado.
-- [x] `layout.tsx` y `manifest.ts` apuntan a los nombres nuevos.
-- [x] Rasteriza con `rsvg-convert`: `sharp` solo llega transitivo por Next y con scripts ignorados.
-
-**Verification:**
-- [x] Build succeeds: `bun run build`
-- [x] Manual check: favicon en pestaña clara y oscura; reinstalar la PWA y ver el ícono nuevo.
-
-**Dependencies:** Task 10
-
-**Files likely touched:**
-- `public/brand/*` (generados)
-- `scripts/brand-icons.ts`
-- `package.json` (script `brand:icons`)
-- `src/app/layout.tsx`, `src/app/manifest.ts`, `src/app/favicon.ico`
-
-**Estimated scope:** M (muchos archivos, pero generados)
-
----
-
-## Checkpoint C: Mascota y marca
-
-- [x] lint + test + build en verde
-- [x] Hoja v3 vs `/dev/mascota` lado a lado
-- [x] Nacho valida la tinta `#2b2619` en modo oscuro
-
----
-
-## Fase 3: Reglas e integración
-
-## Task 12: `computeMascotSignals` con tests
-
-**Description:** Función pura que recibe transacciones de los últimos 90 días y la fecha de hoy,
-y devuelve `{ unexpectedIncome, manyExpensesToday }` según los umbrales de la spec.
-
-**Acceptance criteria:**
-- [x] Ingreso de los últimos 3 días > 1.5× el promedio de los 90 días previos → `unexpectedIncome`; con menos de 3 ingresos de historial → `false`.
-- [x] ≥ 5 gastos con fecha de hoy → `manyExpensesToday`.
-- [x] Tests cubren: historial insuficiente, borde 1.5×, borde 3 días, exactamente 4 y 5 gastos.
-
-**Verification:**
-- [x] Tests pass: `bun run test`
-
-**Dependencies:** Task 2
-
-**Files likely touched:**
-- `src/features/mascot/computeMascotSignals.ts`
-- `src/features/mascot/computeMascotSignals.test.ts`
-- `src/features/mascot/types.ts`
+- `src/features/splits/components/PendingSettlementCard.tsx`
+- `src/features/splits/components/SettlementPanel.tsx`
 
 **Estimated scope:** S
 
 ---
 
-## Task 13: `selectMascotMood` con tests
+## Task 5: `PaymentsInbox` y `/friends/payments`
 
-**Description:** Función pura que aplica la prioridad de la spec (error → mareado, vacío →
-durmiendo, muchos gastos → mareado, ingreso inesperado → sorprendido, gastos > ingresos →
-preocupado, buen balance → feliz, resto → idle).
-
-**Acceptance criteria:**
-- [x] Cada rama tiene un test, incluida la prioridad entre reglas que coinciden.
-- [x] Empates cubiertos: ingresos = gastos, ingresos 0, balance 0.
-
-**Verification:**
-- [x] Tests pass: `bun run test`
-
-**Dependencies:** Task 12
-
-**Files likely touched:**
-- `src/features/mascot/selectMascotMood.ts`
-- `src/features/mascot/selectMascotMood.test.ts`
-
-**Estimated scope:** S
-
----
-
-## Task 14: Dashboard con mascota
-
-**Description:** `GetDashboardData` consulta los últimos 90 días en paralelo con el período y
-agrega `mascot: MascotSignals` a `DashboardData`. El dashboard muestra `KiboMascot` con el mood
-de `selectMascotMood` en el header, `durmiendo` en `DashboardEmptyState` y `mareado` en
-`DashboardErrorState`.
+**Description:** Componente cliente que recibe los pagos pendientes y los separa en "Te esperan"
+(con acciones) y "Esperando tu confirmación" (informativo). Server Component en
+`src/app/friends/payments/page.tsx` que lee los datos y los pasa como props.
 
 **Acceptance criteria:**
-- [x] Si la consulta de 90 días falla, las señales quedan en `false` y el dashboard carga igual.
-- [x] Las dos consultas corren con `Promise.all`.
-- [x] Datos de prueba producen cada estado esperado (vacío, gastos > ingresos, buen balance, ingreso inesperado, 5+ gastos hoy).
+- [x] Los dos grupos se muestran con persona, monto, moneda y fecha.
+- [x] Confirmar o rechazar actualiza la lista sin salir de la pantalla.
+- [x] El grupo informativo no ofrece acciones.
+- [x] Sin pagos pendientes se muestra un estado vacío.
+- [x] La fecha usa la zona horaria de la app, no UTC.
 
 **Verification:**
-- [x] Tests pass: `bun run test`
-- [x] Build succeeds: `bun run build`
-- [ ] Manual check: dashboard con cuentas de prueba en cada escenario.
-
-**Dependencies:** Task 9, Task 13
+- [x] Typecheck, lint y build
+- [ ] Manual: confirmar un pago pendiente y ver que desaparece de la lista
 
 **Files likely touched:**
-- `src/features/dashboard/application/GetDashboardData.application.ts`
-- `src/features/dashboard/types.ts`
-- `src/app/page.tsx`
-- `src/features/dashboard/components/DashboardEmptyState.tsx`
-- `src/features/dashboard/components/DashboardErrorState.tsx`
+- `src/features/splits/components/PaymentsInbox.tsx`
+- `src/app/friends/payments/page.tsx`
+- `src/features/transactions/components/formatters.ts`
 
 **Estimated scope:** M
 
 ---
 
-## Task 15: `EmptyState`, guiño y pensando
+## Task 6: `SharedExpenseList` y `/friends/expenses`
 
-**Description:** `EmptyState` muestra `KiboMascot mood="durmiendo"` cuando no recibe `icon`.
-`guino` aparece al confirmar: feedback enviado, nombre actualizado y Passkey registrada.
-`pensando` aparece en el encabezado del sheet de export mientras se genera el archivo.
+**Description:** Listado de los gastos compartidos del usuario con la parte que le corresponde a
+cada uno. Server Component en `src/app/friends/expenses/page.tsx`.
 
 **Acceptance criteria:**
-- [x] Listas vacías (cuentas, categorías, métodos de pago, transacciones, novedades) muestran Kibo durmiendo, salvo las que pasan un `icon` propio a propósito.
-- [x] Las 3 confirmaciones muestran el guiño una vez (2 ciclos) y vuelven a idle.
-- [x] El export muestra `pensando` mientras `pending` y lo quita al terminar.
+- [x] Un item por gasto, del más reciente al más viejo.
+- [x] Cada fila muestra comercio o descripción, fecha, total y la parte del usuario.
+- [x] Solo el pagador enlaza a `/friends/expenses/[expenseId]/edit`.
+- [x] Sin gastos compartidos se muestra un estado vacío.
+- [x] La fila habla de gastos ("tu parte"), no de saldos ("te deben"), para no contradecir al
+      balance de `/friends`.
 
 **Verification:**
-- [x] Build succeeds: `bun run build`
-- [ ] Manual check: cada pantalla mencionada.
-
-**Dependencies:** Task 9, Task 6
+- [x] Typecheck, lint y build
+- [ ] Manual: la lista coincide con los gastos del historial de cada amigo
 
 **Files likely touched:**
-- `src/components/ui/EmptyState.tsx`
-- `src/features/feedback/components/FeedbackForm.tsx`
-- `src/features/profile/components/DisplayNameForm.tsx`
-- `src/features/auth/components/PasskeyList.tsx`
-- `src/features/reports/components/ExportReportButton.tsx`
+- `src/features/splits/components/SharedExpenseList.tsx`
+- `src/app/friends/expenses/page.tsx`
 
 **Estimated scope:** M
 
 ---
 
-## Task 16: Kibo animado en el login
+## Task 7: Puntos de entrada desde `/friends`
 
-**Description:** La "o" del logo de `WelcomeHero` es la mascota animada. Guiño de bienvenida al
-entrar; `pensando` mientras Google o Passkey procesan; `mareado` si fallan (incluido
-`?error=oauth`). Los botones reportan su estado a un contexto de `WelcomeScene`, que sigue sin
-saber nada de auth.
+**Description:** Agregar a `/friends` los enlaces a `/friends/payments` y `/friends/expenses`.
 
 **Acceptance criteria:**
-- [x] En reposo, el logo animado coincide con el estático (misma posición y tamaño de la "o").
-- [x] Secuencia verificada con Passkey: `guino` → `pensando` → `mareado` → `idle`.
-- [x] Con `?error=oauth` el servidor ya renderiza `mareado`, sin parpadeo de guiño.
+- [x] Se llega a la bandeja y al listado desde `/friends`.
+- [x] La bandeja muestra cuántas liquidaciones están por confirmar.
 
 **Verification:**
-- [x] Build succeeds: `bun run build`
-- [ ] Manual check: login real con Google y Passkey en Safari y Chrome.
-
-**Dependencies:** Task 9, Task 10
+- [x] Typecheck, lint y build
+- [ ] Manual: recorrido de las cuatro pantallas de amigos
 
 **Files likely touched:**
-- `src/components/ui/KiboLogo.tsx`, `src/components/brand/logoPaths.ts`
-- `src/features/welcome/welcomeMascot.tsx`, `src/features/welcome/components/*`
-- `src/features/auth/components/GoogleSignInButton.tsx`, `PasskeySignInButton.tsx`
-- `src/app/login/page.tsx`
+- `src/app/friends/page.tsx`
 
 **Estimated scope:** S
 
 ---
 
-## Checkpoint D: Completo
+## Task 8: Funciones puras del resumen con tests
 
-- [ ] Todos los Success Criteria de la spec marcados
+**Description:** Sacar la lógica de resumen del adaptador de Supabase a
+`src/features/splits/domain/sharedExpenses.ts`, con `buildSharedExpenseSummaries` y
+`buildPendingPayments`, y cubrirlas con Vitest.
+
+**Acceptance criteria:**
+- [x] `buildSharedExpenseSummaries` no lista un gasto activo del que al usuario lo sacaron al
+      editar el reparto.
+- [x] Las contrapartes de un gasto activo excluyen las partes anuladas.
+- [x] Un gasto anulado se lista con todas sus contrapartes.
+- [x] `buildPendingPayments` calcula el rol según si el usuario es acreedor o deudor.
+- [x] Tests cubriendo pagador, participante, pagador que no consumió, participante retirado,
+      gasto anulado, parte en revisión y contraparte sin perfil.
+
+**Verification:**
+- [x] Tests pass: `bun run test` (48 tests, 10 nuevos)
+
+**Files likely touched:**
+- `src/features/splits/domain/sharedExpenses.ts`
+- `src/features/splits/domain/sharedExpenses.test.ts`
+- `src/features/splits/infrastructure/supabase/SupabaseSplit.repository.ts`
+
+**Estimated scope:** M
+
+---
+
+## Checkpoint A: Completo
+
 - [x] lint + test + build en verde
-- [ ] Prueba en Safari iOS (PWA), Chrome y Firefox, claro/oscuro y reduced motion
-- [x] PR abierto referenciando KIBO-84 y la spec
+- [ ] `/friends`, `/friends/[userId]`, `/friends/payments` y `/friends/expenses` revisadas
+- [x] README actualizado con las rutas nuevas
+- [ ] PR abierto

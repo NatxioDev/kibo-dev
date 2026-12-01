@@ -4,18 +4,16 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
-import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { HowItWorks } from "@/components/ui/HowItWorks";
 import { showToast } from "@/components/ui/Toast";
 import { Currency } from "@/core/domain/value-objects";
 import { friendName } from "@/features/friends/components/FriendRow";
 import type { FriendProfile } from "@/features/friends/domain/models/Friendship";
 import {
-  confirmSettlementAction,
   recordReceivedPaymentAction,
-  rejectSettlementAction,
   requestSettlementAction,
 } from "@/features/splits/actions/split.action";
+import { PendingSettlementCard } from "@/features/splits/components/PendingSettlementCard";
 import type { CurrencyBalance, SettlementView } from "@/features/splits/domain/models";
 import { toCents } from "@/features/splits/domain/splitAmount";
 import { AmountInput } from "@/features/transactions/components/AmountInput";
@@ -45,11 +43,11 @@ export function SettlementPanel({ profile, balances, pending }: SettlementPanelP
         <PayForm key={balance.currency} profile={profile} balance={balance} name={name} />
       ))}
       {pending.map((settlement) => (
-        <PendingSettlement
+        <PendingSettlementCard
           key={settlement.id}
           settlement={settlement}
-          profile={profile}
-          name={name}
+          counterparty={profile}
+          role={settlement.debtorId === profile.id ? "creditor" : "debtor"}
         />
       ))}
       {payable.length === 0 && pending.length === 0 ? (
@@ -57,106 +55,6 @@ export function SettlementPanel({ profile, balances, pending }: SettlementPanelP
           Hay una parte en disputa. No se puede saldar hasta resolverla.
         </p>
       ) : null}
-    </div>
-  );
-}
-
-function PendingSettlement({
-  settlement,
-  profile,
-  name,
-}: {
-  settlement: SettlementView;
-  profile: FriendProfile;
-  name: string;
-}) {
-  const router = useRouter();
-  const [pending, startTransition] = useTransition();
-  const [error, setError] = useState<string | null>(null);
-  const [rejectOpen, setRejectOpen] = useState(false);
-  const [outcome, setOutcome] = useState<"confirmed" | "rejected" | null>(null);
-  const theyPayMe = settlement.debtorId === profile.id;
-
-  function confirm() {
-    setError(null);
-    setOutcome("confirmed");
-    startTransition(async () => {
-      const result = await confirmSettlementAction(settlement.id);
-      if (!result.success) {
-        setOutcome(null);
-        setError(result.error);
-        return;
-      }
-      showToast("Pago confirmado");
-      router.refresh();
-    });
-  }
-
-  function reject() {
-    setError(null);
-    setRejectOpen(false);
-    setOutcome("rejected");
-    startTransition(async () => {
-      const result = await rejectSettlementAction(settlement.id);
-      if (!result.success) {
-        setOutcome(null);
-        setError(result.error);
-        return;
-      }
-      showToast("Pago rechazado");
-      router.refresh();
-    });
-  }
-
-  if (outcome === "confirmed") {
-    return <p className="text-sm font-semibold text-foreground">Pago confirmado.</p>;
-  }
-  if (outcome === "rejected") {
-    return <p className="text-sm font-semibold text-foreground">Pago rechazado.</p>;
-  }
-
-  return (
-    <div className="flex flex-col gap-3 border-t border-border pt-4">
-      <p className="text-sm text-pretty text-foreground">
-        {theyPayMe
-          ? `${name} dice que te pagó ${formatMoneyAmount(settlement.amount, settlement.currency)}.`
-          : `Falta que ${name} confirme tu pago de ${formatMoneyAmount(settlement.amount, settlement.currency)}.`}
-      </p>
-      {error ? <Alert>{error}</Alert> : null}
-      {theyPayMe ? (
-        <div className="flex gap-2">
-          <Button
-            type="button"
-            loading={pending && !rejectOpen}
-            disabled={pending}
-            onClick={confirm}
-            className="flex-1"
-          >
-            {pending && !rejectOpen ? "Confirmando…" : "Recibido"}
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={pending}
-            onClick={() => setRejectOpen(true)}
-            className="flex-1"
-          >
-            Rechazar
-          </Button>
-        </div>
-      ) : null}
-      <ConfirmDialog
-        open={rejectOpen}
-        title="¿Rechazar este pago?"
-        description="El saldo no cambia. La otra persona puede volver a marcarlo."
-        confirmLabel="Rechazar pago"
-        pendingLabel="Rechazando…"
-        loading={pending && rejectOpen}
-        onConfirm={reject}
-        onClose={() => {
-          if (!pending) setRejectOpen(false);
-        }}
-      />
     </div>
   );
 }

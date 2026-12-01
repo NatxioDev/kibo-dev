@@ -46,11 +46,12 @@ export default async function FriendsPage({ searchParams }: FriendsPageProps) {
     saldoValue === "debo" || saldoValue === "te-deben" ? saldoValue : null;
   const { friendshipRepository, splitRepository, categoryRepository } =
     await createServerDependencies();
-  const [result, balances, attention, categories] = await Promise.all([
+  const [result, balances, attention, categories, payments] = await Promise.all([
     new ListFriendships(friendshipRepository).execute(),
     splitRepository.listPersonBalances(),
     splitRepository.listAttention(),
     new ListCategories(categoryRepository).execute(),
+    splitRepository.countPendingPayments(),
   ]);
 
   const friendIds = new Set(
@@ -64,10 +65,9 @@ export default async function FriendsPage({ searchParams }: FriendsPageProps) {
     saldo && balances.success
       ? people.filter((person) => matchesSaldo(person, saldo))
       : people;
-  const filteredFriendPeople =
-    saldo && balances.success
-      ? filteredPeople.filter((person) => friendIds.has(person.profile.id))
-      : filteredPeople.filter((person) => friendIds.has(person.profile.id));
+  const filteredFriendPeople = filteredPeople.filter((person) =>
+    friendIds.has(person.profile.id),
+  );
 
   if (
     saldo &&
@@ -81,6 +81,7 @@ export default async function FriendsPage({ searchParams }: FriendsPageProps) {
   const former = people.filter(
     (person) => !friendIds.has(person.profile.id) && person.hasHistory,
   );
+  const pendingPayments = payments.success ? payments.data : 0;
   const expenseCategories = categories.success
     ? categories.data.filter((category) => category.type === "EXPENSE" && category.is_active)
     : [];
@@ -118,6 +119,32 @@ export default async function FriendsPage({ searchParams }: FriendsPageProps) {
             </>
           }
         />
+      </Reveal>
+
+      <Reveal>
+        <ListGroup>
+          <ListRow
+            href="/friends/payments"
+            title={pendingPayments > 0 ? `Pagos por confirmar (${pendingPayments})` : "Pagos"}
+            subtitle={
+              pendingPayments > 0
+                ? "Alguien te pagó y falta confirmarlo"
+                : "No tenés pagos esperando confirmación"
+            }
+            trailing={
+              pendingPayments > 0 ? (
+                <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-expense px-1.5 text-xs font-bold text-white tabular-nums">
+                  {pendingPayments}
+                </span>
+              ) : undefined
+            }
+          />
+          <ListRow
+            href="/friends/expenses"
+            title="Gastos compartidos"
+            subtitle="Todos los gastos que dividiste con tus amigos"
+          />
+        </ListGroup>
       </Reveal>
 
       {balances.success ? <FriendsDebtSummary people={people} /> : null}
