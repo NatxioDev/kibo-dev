@@ -147,7 +147,10 @@ export default async function FriendsPage({ searchParams }: FriendsPageProps) {
         <FriendsOverview
           overview={result.data}
           balances={filteredPeople}
-          sections={["friends"]}
+          sections={
+            saldo ? ["friends"] : incoming > 0 ? ["incoming", "friends"] : ["friends"]
+          }
+          incomingTitle="Te quieren agregar"
           friendsTitle={friendsTitle}
           friendsEmpty={saldo ? "No tienes amigos con ese saldo." : undefined}
         />
