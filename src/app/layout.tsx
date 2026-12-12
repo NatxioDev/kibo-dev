@@ -4,6 +4,7 @@ import { Analytics } from "@vercel/analytics/next";
 import { MotionProvider } from "@/components/motion/MotionProvider";
 import { LiquidLensFilter } from "@/components/ui/LiquidLensFilter";
 import { DependencyProvider } from "@/core/context/dependency/Dependency.provider";
+import { ClarityInit } from "@/features/analytics/components/ClarityInit";
 import { WhatsNewDialog } from "@/features/changelog/components/WhatsNewDialog";
 import { InstallPromptListener } from "@/features/install/components/InstallPromptListener";
 import { PushSubscriptionResync } from "@/features/notifications/components/PushSubscriptionResync";
@@ -96,6 +97,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           </MotionProvider>
         </ThemeProvider>
         <Analytics />
+        <ClarityInit />
       </body>
     </html>
   );
