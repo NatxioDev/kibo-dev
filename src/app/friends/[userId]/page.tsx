@@ -92,6 +92,15 @@ export default async function FriendDetailPage({ params }: FriendDetailPageProps
             profile={profile}
             balances={balances}
             pending={pendingSettlements}
+            paymentQr={
+              owed.length > 0 ? (
+                <DebtPaymentQr
+                  ownerId={profile.id}
+                  ownerName={name}
+                  balanceHint={balanceHint}
+                />
+              ) : null
+            }
           />
           {isFriend ? (
             <Button
@@ -104,12 +113,6 @@ export default async function FriendDetailPage({ params }: FriendDetailPageProps
           ) : null}
         </Card>
       </Reveal>
-
-      {owed.length > 0 ? (
-        <Reveal>
-          <DebtPaymentQr ownerId={profile.id} ownerName={name} balanceHint={balanceHint} />
-        </Reveal>
-      ) : null}
 
       <Reveal>
         <ListGroup
