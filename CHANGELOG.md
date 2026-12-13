@@ -1,3 +1,9 @@
+## [0.17.0](https://github.com/NatxioDev/kibo-dev/compare/v0.16.0...v0.17.0) (2026-12-13)
+
+### Features
+
+* **analytics:** add Microsoft Clarity in production ([a05f2cc](https://github.com/NatxioDev/kibo-dev/commit/a05f2cc58ad045d734a1cfc3c15f9f6bbc4f571d))
+
 ## [0.16.0](https://github.com/NatxioDev/kibo-dev/compare/v0.15.0...v0.16.0) (2026-12-01)
 
 ### Features
