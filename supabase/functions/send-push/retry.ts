@@ -6,7 +6,7 @@
  * notificación queda en `failed` y no se vuelve a intentar.
  *
  * Debe coincidir con `private.push_retry_delays()` en la migración
- * 20261214230000_push_retries_and_retention.sql.
+ * 20261214232905_push_retries_and_retention.sql.
  */
 export const RETRY_DELAYS_MS = [
   60 * 1000, // 1 min
