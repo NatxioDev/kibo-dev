@@ -1,7 +1,8 @@
 /**
  * send-push (KIBO-100): entrega push de una notificación ya persistida.
  *
- * Lo invoca el servidor de Next justo después de crear la notificación.
+ * Lo invoca el servidor de Next justo después de crear la notificación, y el
+ * cron `push-retry` para los reintentos (KIBO-106).
  * Es idempotente: solo procesa filas en `pending`, así que reintentar es seguro.
  */
 import { createClient } from "jsr:@supabase/supabase-js@2";
@@ -9,14 +10,15 @@ import webpush from "npm:web-push@3.6.7";
 
 import { classifyPushStatus } from "./classify.ts";
 import { buildPushPayload, type PushNotificationRow } from "./payload.ts";
+import { LEASE_MS, nextRetryDelay } from "./retry.ts";
 import { vapidKeysFromJwk, type VapidKeys } from "./vapid.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const RETRY_DELAY_MS = 5 * 60 * 1000;
 
 type NotificationRow = PushNotificationRow & {
   user_id: string;
   push_status: string;
+  push_attempts: number;
 };
 
 type SubscriptionRow = {
@@ -29,6 +31,19 @@ type SubscriptionRow = {
 
 function json(body: unknown, status = 200): Response {
   return Response.json(body, { status });
+}
+
+/** Estado tras un envío fallido: otro intento con backoff, o `failed` si se agotaron. */
+function afterFailure(attempts: number) {
+  const delay = nextRetryDelay(attempts);
+  if (delay === null) {
+    return { push_status: "failed", push_next_attempt_at: null };
+  }
+
+  return {
+    push_status: "pending",
+    push_next_attempt_at: new Date(Date.now() + delay).toISOString(),
+  };
 }
 
 function safeEqual(left: string | null, right: string): boolean {
@@ -96,7 +111,7 @@ Deno.serve(async (request) => {
 
   const { data: notification, error: loadError } = await supabase
     .from("notifications")
-    .select("id,user_id,title,body,url,tag,data,push_status")
+    .select("id,user_id,title,body,url,tag,data,push_status,push_attempts")
     .eq("id", notificationId)
     .maybeSingle<NotificationRow>();
 
@@ -114,11 +129,19 @@ Deno.serve(async (request) => {
   }
 
   // Claim atómico: dos invocaciones simultáneas no envían dos veces.
+  // El lease (push_next_attempt_at) deja que el cron libere la fila si esta
+  // invocación muere antes de terminar.
+  const attempts = (notification.push_attempts ?? 0) + 1;
   const { data: claimed, error: claimError } = await supabase
     .from("notifications")
-    .update({ push_status: "sending" })
+    .update({
+      push_status: "sending",
+      push_attempts: attempts,
+      push_next_attempt_at: new Date(Date.now() + LEASE_MS).toISOString(),
+    })
     .eq("id", notificationId)
     .eq("push_status", "pending")
+    .eq("push_attempts", notification.push_attempts ?? 0)
     .select("id");
 
   if (claimError) {
@@ -140,7 +163,7 @@ Deno.serve(async (request) => {
     console.error("[send-push] no se pudieron leer las suscripciones", subscriptionError.message);
     await supabase
       .from("notifications")
-      .update({ push_status: "failed" })
+      .update(afterFailure(attempts))
       .eq("id", notificationId);
     return json({ error: "no se pudieron leer las suscripciones" }, 500);
   }
@@ -217,20 +240,26 @@ Deno.serve(async (request) => {
     ),
   );
 
-  const status = delivered.length > 0 ? "sent" : "failed";
+  // Con al menos una entrega la notificación cuenta como enviada. Si todos los
+  // dispositivos estaban dados de baja no hay a quién reintentar.
+  const update =
+    delivered.length > 0
+      ? { push_status: "sent", push_next_attempt_at: null }
+      : retry.length === 0
+        ? { push_status: "skipped", push_next_attempt_at: null }
+        : afterFailure(attempts);
+
   await supabase
     .from("notifications")
-    .update({
-      push_status: status,
-      push_next_attempt_at:
-        status === "sent"
-          ? null
-          : new Date(Date.now() + RETRY_DELAY_MS).toISOString(),
-    })
+    .update(update)
     .eq("id", notificationId);
+
+  const status =
+    update.push_status === "pending" ? "retry_scheduled" : update.push_status;
 
   return json({
     status,
+    attempts,
     delivered: delivered.length,
     gone: gone.length,
     retried: retry.length,
