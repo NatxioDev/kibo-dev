@@ -1,3 +1,13 @@
+## [0.18.0](https://github.com/NatxioDev/kibo-dev/compare/v0.17.0...v0.18.0) (2026-12-14)
+
+### Features
+
+* **friends:** abrir el pago en una hoja ([63ea0e7](https://github.com/NatxioDev/kibo-dev/commit/63ea0e7881dfadef337969b804a54eba749b105f))
+
+### Bug Fixes
+
+* **deps:** actualizar next a 16.5.1 y zod a 4.6.7 ([eb79f54](https://github.com/NatxioDev/kibo-dev/commit/eb79f5417f7010a6bd2511cb85956a9d04e10796))
+
 ## [0.17.0](https://github.com/NatxioDev/kibo-dev/compare/v0.16.0...v0.17.0) (2026-12-13)
 
 ### Features
