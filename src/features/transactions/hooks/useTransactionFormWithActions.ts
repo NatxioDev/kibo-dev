@@ -415,7 +415,7 @@ export function useTransactionFormWithActions({
       } else {
         draft = {
           payerConsumes: split.payerConsumes,
-          mode: split.mode,
+          mode: split.mode === "equal" ? "equal" : "custom",
           friendIds: split.friendIds,
           payerAmount: Number(split.payerAmount || 0),
           friendAmounts: split.friendIds.map((userId) => ({

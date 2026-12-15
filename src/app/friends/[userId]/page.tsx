@@ -98,6 +98,7 @@ export default async function FriendDetailPage({ params }: FriendDetailPageProps
                   ownerId={profile.id}
                   ownerName={name}
                   balanceHint={balanceHint}
+                  variant="compact"
                 />
               ) : null
             }

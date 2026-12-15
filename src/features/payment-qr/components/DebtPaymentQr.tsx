@@ -6,9 +6,15 @@ type DebtPaymentQrProps = {
   ownerId: string;
   ownerName: string;
   balanceHint: string | null;
+  variant?: "full" | "compact";
 };
 
-export async function DebtPaymentQr({ ownerId, ownerName, balanceHint }: DebtPaymentQrProps) {
+export async function DebtPaymentQr({
+  ownerId,
+  ownerName,
+  balanceHint,
+  variant = "full",
+}: DebtPaymentQrProps) {
   const { paymentQrRepository } = await createServerDependencies();
   const result = await paymentQrRepository.getForViewer(ownerId);
   if (!result.success) return <Alert>{result.error}</Alert>;
@@ -23,6 +29,7 @@ export async function DebtPaymentQr({ ownerId, ownerName, balanceHint }: DebtPay
       notice={result.data.notice}
       imageError={result.data.imageError}
       balanceHint={balanceHint}
+      variant={variant}
     />
   );
 }
