@@ -9,6 +9,7 @@ import { WhatsNewDialog } from "@/features/changelog/components/WhatsNewDialog";
 import { InstallPromptListener } from "@/features/install/components/InstallPromptListener";
 import { PushSubscriptionResync } from "@/features/notifications/components/PushSubscriptionResync";
 import { ServiceWorkerRegistrar } from "@/features/pwa/components/ServiceWorkerRegistrar";
+import { splashStartupImages } from "@/features/pwa/splashScreens";
 import { AppTopBarWrapper } from "@/features/settings/components/AppTopBarWrapper";
 import { Toaster } from "@/components/ui/Toast";
 import { ThemeProvider } from "@/features/theme/ThemeProvider";
@@ -59,6 +60,7 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     title: "Kibo",
+    startupImage: splashStartupImages(),
   },
 };
 

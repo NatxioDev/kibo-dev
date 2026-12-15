@@ -8,17 +8,29 @@ export type ToastAction = {
   onClick: () => void | Promise<void>;
 };
 
+export type ToastOptions = {
+  /** Milisegundos hasta que se cierra solo; `null` lo deja fijo hasta tocar la acción. */
+  durationMs?: number | null;
+};
+
 type ToastItem = {
   id: number;
   message: string;
   action?: ToastAction;
+  durationMs: number | null;
 };
 
 let nextId = 0;
 let publish: ((toast: ToastItem) => void) | null = null;
 
-export function showToast(message: string, action?: ToastAction) {
-  publish?.({ id: ++nextId, message, action });
+export function showToast(
+  message: string,
+  action?: ToastAction,
+  options: ToastOptions = {},
+) {
+  const durationMs =
+    options.durationMs === undefined ? (action ? 7000 : 4000) : options.durationMs;
+  publish?.({ id: ++nextId, message, action, durationMs });
 }
 
 export function Toaster() {
@@ -32,13 +44,10 @@ export function Toaster() {
   }, []);
 
   useEffect(() => {
-    if (!toast) return;
-    const timeout = window.setTimeout(
-      () => {
-        setToast((current) => (current?.id === toast.id ? null : current));
-      },
-      toast.action ? 7000 : 4000,
-    );
+    if (!toast || toast.durationMs === null) return;
+    const timeout = window.setTimeout(() => {
+      setToast((current) => (current?.id === toast.id ? null : current));
+    }, toast.durationMs);
     return () => window.clearTimeout(timeout);
   }, [toast]);
 

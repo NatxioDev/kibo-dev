@@ -7,6 +7,29 @@ import type { Release } from "@/features/changelog/types";
  */
 export const RELEASES: Release[] = [
   {
+    version: "0.19.0",
+    date: "2026-12-15",
+    title: "Un inicio nuevo",
+    new: [
+      "Nuevo inicio: tu balance del mes en una sola tarjeta, lo que tienes para revisar con tus amigos y en qué se te fue el dinero.",
+      "Dividir un gasto es más fácil: eliges quiénes consumieron, tú incluido, y repartes en partes iguales, por porcentaje o por montos.",
+      "Pagarle a un amigo empieza por el monto: todo lo que debes u otro monto, con su QR a mano.",
+      "Kibo estrena boca y cachetes, y festeja contigo cuando quedas a mano con un amigo.",
+      "En Android y en la computadora, mantén presionado el ícono de Kibo para ir directo a registrar, a tus movimientos o a Amigos.",
+    ],
+    improvements: [
+      "Kibo te avisa cuando hay una versión nueva y la actualizas con un toque.",
+      "Si usas Kibo en el celular desde el navegador, te invitamos a instalarla desde el inicio.",
+      "Los avisos de cobros y pagos hablan con la voz de Kibo y te dicen qué pasó y qué hacer.",
+      "En la bandeja de pagos queda claro qué espera tu confirmación y qué espera la de tu amigo.",
+      "En iPhone y iPad, Kibo instalada abre con su propia pantalla de bienvenida.",
+      "Los verdes y rojos del tema claro se leen mejor.",
+    ],
+    fixes: [
+      "En Android, el ícono de las notificaciones ya no aparece como un cuadrado blanco.",
+    ],
+  },
+  {
     version: "0.14.0",
     date: "2026-11-14",
     title: "QR de cobro",

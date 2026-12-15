@@ -1,0 +1,71 @@
+name: Supabase Edge Functions
+
+# KIBO-106: un push a main que toque las funciones las despliega solas.
+# Las migraciones NO se aplican acá: siguen siendo un paso manual.
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "supabase/functions/**"
+      - "supabase/config.toml"
+      - ".github/workflows/supabase-functions.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: supabase-functions
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: deploy
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check configuration
+        run: |
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ] || [ -z "$SUPABASE_PROJECT_REF" ]; then
+            echo "::error::Faltan los secrets SUPABASE_ACCESS_TOKEN o SUPABASE_PROJECT_REF en GitHub"
+            exit 1
+          fi
+
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      # Solo se cargan los secrets definidos en GitHub; los vacíos no pisan
+      # el valor que ya tenga Supabase. Se pasan por archivo para que no
+      # aparezcan en la línea de comandos.
+      - name: Sync function secrets
+        env:
+          VAPID_KEYS_JWK: ${{ secrets.VAPID_KEYS_JWK }}
+          PUSH_DISPATCH_SECRET: ${{ secrets.PUSH_DISPATCH_SECRET }}
+          VAPID_SUBJECT: mailto:hola@usekibo.app
+        run: |
+          env_file="$(mktemp)"
+          trap 'rm -f "$env_file"' EXIT
+          for name in VAPID_KEYS_JWK PUSH_DISPATCH_SECRET VAPID_SUBJECT; do
+            value="${!name}"
+            if [ -z "$value" ]; then
+              continue
+            fi
+            if [ "$name" = "VAPID_KEYS_JWK" ]; then
+              # Una sola línea; falla si el JSON no es válido.
+              value="$(printf '%s' "$value" | jq -c .)"
+            fi
+            printf "%s='%s'\n" "$name" "$value" >> "$env_file"
+          done
+          supabase secrets set --env-file "$env_file" --project-ref "$SUPABASE_PROJECT_REF"
+
+      - name: Deploy send-push
+        run: supabase functions deploy send-push --project-ref "$SUPABASE_PROJECT_REF"

@@ -1,7 +1,15 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC_PREFIXES = ["/privacy", "/terms", "/opengraph-image"];
+// `/api/cron/` no lleva sesión: Vercel Cron llama con `Authorization: Bearer
+// CRON_SECRET` y cada ruta valida ese secreto. Sin esta excepción el proxy la
+// redirige a /login y la purga nunca corre (KIBO-174).
+export const PUBLIC_PREFIXES = [
+  "/privacy",
+  "/terms",
+  "/opengraph-image",
+  "/api/cron/",
+];
 
 export async function updateSession(request: NextRequest) {
   if (

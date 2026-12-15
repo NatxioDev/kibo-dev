@@ -16,7 +16,7 @@ export function SharedExpenseList({ expenses }: SharedExpenseListProps) {
     return (
       <EmptyState
         title="Todavía no hay gastos compartidos"
-        description="Cuando dividís un gasto con un amigo, aparece acá."
+        description="Cuando divides un gasto con un amigo, aparece aquí."
       />
     );
   }

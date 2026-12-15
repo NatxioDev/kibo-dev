@@ -63,6 +63,8 @@ La clave pública VAPID (base64url, 65 bytes) viene por defecto en `src/features
 
 `USERNAME_CHANGE_COOLDOWN_DAYS` define cuántos días deben pasar entre cambios de `@username` (por defecto 30; `0` = sin límite). Configura las variables de Supabase también en Vercel.
 
+**Purga de QR de cobro (KIBO-174).** [`vercel.json`](vercel.json) programa un Vercel Cron diario (08:00 UTC, 04:00 en Bolivia) que llama a `/api/cron/purge-payment-qr`. La ruta borra del bucket `payment-qr` los archivos anotados al reemplazar o eliminar un QR y los objetos sin fila con más de 24 horas. Necesita `CRON_SECRET` (Vercel lo manda como `Authorization: Bearer …`) y `SUPABASE_SECRET_KEY` en Production; sin `CRON_SECRET` la ruta responde 404. El proxy deja pasar `/api/cron/` sin sesión, porque cada ruta valida el secreto. Los crons de Vercel solo corren en el deploy de producción.
+
 4. Arrancar en desarrollo:
 
 ```bash
@@ -137,8 +139,33 @@ La tabla `friendships`:
 
 - Se invoca desde el servidor con `sendPush(notificationId)` después de crear la notificación.
 - Se autentica con `PUSH_DISPATCH_SECRET` (Supabase secret y `.env.local`), no con JWT de usuario: por eso la función tiene `verify_jwt = false`.
-- Borra la suscripción ante 404/410 y cuenta el fallo ante 429/5xx, dejando `push_next_attempt_at` para un drenaje futuro.
+- Borra la suscripción ante 404/410 y cuenta el fallo ante 429/5xx.
 - Las claves VAPID se derivan de `VAPID_KEYS_JWK`; el payload es el mismo que consume el service worker.
+
+**Reintentos (KIBO-106).** Si el envío falla, `send-push` deja la fila otra vez en `pending` con `push_next_attempt_at` según el backoff 1m / 5m / 30m / 2h / 6h. Después de 5 reintentos queda en `failed`. `push_attempts` cuenta los envíos hechos.
+
+- El job de `pg_cron` `push-retry` corre cada minuto `private.dispatch_pending_pushes()`, que invoca `send-push` con `pg_net` para los pendientes vencidos y libera los envíos colgados (lease de 5 minutos en `sending`).
+- Un push con más de 24 horas sin entregarse se da por fallido.
+- El job `notifications-retention` borra todos los días las notificaciones leídas hace más de 90 días.
+- La URL y el secret de invocación viven en Vault, nunca en migraciones. Una sola vez por proyecto, desde el SQL editor:
+
+```sql
+select vault.create_secret('https://<project-ref>.supabase.co/functions/v1/send-push', 'send_push_url');
+select vault.create_secret('<el mismo valor que PUSH_DISPATCH_SECRET>', 'push_trigger_secret');
+```
+
+Sin esos dos secrets el cron no hace nada.
+
+**Deploy.** Un push a `main` que toque `supabase/functions/**` o `supabase/config.toml` corre [`.github/workflows/supabase-functions.yml`](.github/workflows/supabase-functions.yml): carga los secrets de la función y despliega `send-push`. También se puede correr a mano desde Actions. Necesita estos secrets en GitHub:
+
+| Secret | Uso |
+| --- | --- |
+| `SUPABASE_ACCESS_TOKEN` | Token personal de Supabase (Account → Access Tokens) |
+| `SUPABASE_PROJECT_REF` | Ref del proyecto (`<project-ref>.supabase.co`) |
+| `VAPID_KEYS_JWK` | Opcional. Si está, se sube a Supabase en cada deploy |
+| `PUSH_DISPATCH_SECRET` | Opcional. Ídem |
+
+`VAPID_SUBJECT` se fija en `mailto:hola@usekibo.app`. Las migraciones no se aplican desde CI.
 
 ## Scripts
 

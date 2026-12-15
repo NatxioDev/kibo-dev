@@ -5,6 +5,10 @@ import type {
 } from "@/features/dashboard/types";
 import { aggregateDashboardData } from "@/features/dashboard/utils/aggregate";
 import {
+  compareExpenses,
+  getComparisonRange,
+} from "@/features/dashboard/utils/comparison";
+import {
   getPeriodLabel,
   getPeriodRange,
   parseDashboardPeriod,
@@ -60,13 +64,30 @@ export class GetDashboardData {
       return result;
     }
 
+    const summary = aggregateDashboardData(
+      result.data,
+      period,
+      currency,
+      periodLabel,
+    );
+    // La comparación reutiliza las transacciones de las señales de la mascota
+    // (≈90 días), así el home no suma una tercera consulta.
+    const comparisonRange = getComparisonRange(period, now);
+    const comparison =
+      signalsResult.success &&
+      comparisonRange &&
+      comparisonRange.from >= signalsRange.from
+        ? compareExpenses(summary.expense, signalsResult.data, comparisonRange)
+        : null;
+
     return {
       success: true,
       data: {
-        ...aggregateDashboardData(result.data, period, currency, periodLabel),
+        ...summary,
         mascot: signalsResult.success
           ? computeMascotSignals(signalsResult.data, { today, currency })
           : NO_MASCOT_SIGNALS,
+        comparison,
       },
     };
   }

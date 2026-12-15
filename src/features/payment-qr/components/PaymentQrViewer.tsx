@@ -32,6 +32,8 @@ type PaymentQrViewerProps = {
   notice: PaymentQrNotice | null;
   imageError: string | null;
   balanceHint: string | null;
+  /** compact: tarjeta chica para la hoja de pagar, con las notas plegadas. */
+  variant?: "full" | "compact";
 };
 
 export function PaymentQrViewer({
@@ -42,6 +44,7 @@ export function PaymentQrViewer({
   notice,
   imageError,
   balanceHint,
+  variant = "full",
 }: PaymentQrViewerProps) {
   const [revealed, setRevealed] = useState(false);
   const [enlarged, setEnlarged] = useState(false);
@@ -53,6 +56,13 @@ export function PaymentQrViewer({
 
   if (!image && !imageError && !notice) {
     if (viewerIsOwner) return null;
+    if (variant === "compact") {
+      return (
+        <p className="rounded-2xl bg-surface-muted px-4 py-3 text-sm text-pretty text-muted-foreground">
+          {paymentQrEmptyForDebtor(ownerName)}
+        </p>
+      );
+    }
     return (
       <EmptyState
         icon="▣"
@@ -68,6 +78,117 @@ export function PaymentQrViewer({
       ? formatQrTimestamp(notice.createdAt)
       : "";
   const expired = image?.validity === "vencido" && !revealed;
+
+  if (variant === "compact") {
+    const validityText = image
+      ? paymentQrValidityMessage(
+          image.validity,
+          image.manualExpiresOn ? formatQrDay(image.manualExpiresOn) : null,
+          ownerName,
+          viewerIsOwner,
+        )
+      : null;
+    return (
+      <Card className="flex flex-col gap-3 px-4 py-4">
+        {notice && !viewerIsOwner ? (
+          <Alert tone="info">
+            {notice.kind === "deleted"
+              ? paymentQrDeletedNotice(ownerName, formatQrTimestamp(notice.createdAt))
+              : paymentQrReplacedNotice(ownerName, formatQrTimestamp(notice.createdAt))}
+          </Alert>
+        ) : null}
+
+        {imageError ? <Alert>{imageError}</Alert> : null}
+
+        {image ? (
+          <>
+            <div className="flex items-center gap-4">
+              {expired ? (
+                <div className="flex h-28 w-28 shrink-0 items-center justify-center rounded-2xl bg-surface-muted p-2 text-center text-xs font-semibold text-muted-foreground">
+                  QR vencido
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setEnlarged(true)}
+                  aria-label={`Ampliar el QR de ${ownerName}`}
+                  className="flex h-28 w-28 shrink-0 items-center justify-center rounded-2xl bg-white p-2 focus-visible:ring-2 focus-visible:ring-primary/50"
+                >
+                  {/* La imagen se muestra tal cual. No pasa por el optimizador. */}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={image.signedUrl}
+                    alt=""
+                    width={112}
+                    height={112}
+                    referrerPolicy="no-referrer"
+                    draggable={false}
+                    className="h-full w-full object-contain"
+                  />
+                </button>
+              )}
+              <div className="flex min-w-0 flex-1 flex-col items-start gap-2">
+                <p className="w-full truncate text-[0.9375rem] font-semibold text-foreground">
+                  QR de {ownerName}
+                  {image.label ? (
+                    <span className="font-normal text-muted-foreground"> · {image.label}</span>
+                  ) : null}
+                </p>
+                <p
+                  className={`rounded-full px-3 py-1 text-xs font-semibold ${validityClass(image.validity)}`}
+                >
+                  {validityName(image.validity)}
+                </p>
+                {expired ? (
+                  <Button type="button" size="sm" variant="secondary" onClick={() => setRevealed(true)}>
+                    Ver de todos modos
+                  </Button>
+                ) : (
+                  <Button type="button" size="sm" variant="secondary" onClick={() => setEnlarged(true)}>
+                    Ampliar QR
+                  </Button>
+                )}
+              </div>
+            </div>
+
+            {image.validity !== "vigente" && validityText ? (
+              <p className="text-sm text-pretty text-foreground">{validityText}</p>
+            ) : null}
+
+            <HowItWorks>
+              {image.validity === "vigente" && validityText ? <p>{validityText}</p> : null}
+              <p>{PAYMENT_QR_REMINDER}</p>
+              <p>{PAYMENT_QR_VERIFY_NOTE}</p>
+              <p>{paymentQrAmountHint(balanceHint)}</p>
+              <p>{paymentQrUploaderLine(ownerName, when, Boolean(image.replacedAt), viewerIsOwner)}</p>
+              <p>{PAYMENT_QR_SAVE_NOTE}</p>
+              <p className="flex flex-wrap gap-x-4 gap-y-1">
+                <a
+                  href={image.signedUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-semibold text-primary"
+                >
+                  Abrir imagen
+                </a>
+                <Link href="/terms#qr-de-cobro" className="font-semibold text-primary">
+                  Condiciones del QR de cobro
+                </Link>
+              </p>
+            </HowItWorks>
+          </>
+        ) : null}
+
+        {enlarged && image ? (
+          <EnlargeDialog
+            src={image.signedUrl}
+            alt={`QR de cobro de ${ownerName}, ampliado`}
+            onClose={() => setEnlarged(false)}
+          />
+        ) : null}
+      </Card>
+    );
+  }
 
   return (
     <Card className="flex flex-col gap-4 px-5 py-5">
@@ -205,11 +326,14 @@ function EnlargeDialog({
   const titleId = useId();
 
   useEffect(() => {
+    // En captura, para que Escape cierre solo el QR ampliado y no la hoja de abajo.
     function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") onClose();
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      onClose();
     }
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
   }, [onClose]);
 
   return (

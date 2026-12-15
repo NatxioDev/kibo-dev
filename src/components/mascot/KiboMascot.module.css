@@ -9,6 +9,7 @@
 }
 
 .shadow,
+.confetti,
 .eyeL,
 .eyeR,
 .z,
@@ -95,15 +96,18 @@
 
 /* feliz: dos saltos con squash & stretch y la cara se balancea */
 
-.mascot[data-mood="feliz"] .body {
+.mascot[data-mood="feliz"] .body,
+.mascot[data-mood="celebrando"] .body {
   animation: feliz-body 3s 2;
 }
 
-.mascot[data-mood="feliz"] .shadow {
+.mascot[data-mood="feliz"] .shadow,
+.mascot[data-mood="celebrando"] .shadow {
   animation: feliz-shadow 3s infinite;
 }
 
-.mascot[data-mood="feliz"] .eyes {
+.mascot[data-mood="feliz"] .eyes,
+.mascot[data-mood="celebrando"] .eyes {
   transform-box: view-box;
   transform-origin: 50px 50px;
   animation: feliz-tilt 3s infinite;
@@ -833,6 +837,34 @@
   }
   50% {
     transform: translate(2px, 0);
+  }
+}
+
+/* celebrando: los saltos de feliz y confeti que aparece y cae (cuentas claras) */
+
+.mascot[data-mood="celebrando"] .confetti {
+  animation: celebrando-confetti 1.5s infinite;
+}
+
+@keyframes celebrando-confetti {
+  0% {
+    transform: translate(0, 6px) scale(0) rotate(0deg);
+    opacity: 0;
+    animation-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  20% {
+    transform: translate(0, -2px) scale(1.1) rotate(40deg);
+    opacity: 1;
+    animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
+  }
+  80% {
+    transform: translate(0, 10px) scale(1) rotate(160deg);
+    opacity: 1;
+    animation-timing-function: cubic-bezier(0.55, 0, 0.75, 0.2);
+  }
+  100% {
+    transform: translate(0, 16px) scale(0.8) rotate(200deg);
+    opacity: 0;
   }
 }
 

@@ -12,7 +12,6 @@ describe("settlementPaymentCopy", () => {
     ).toEqual({
       trigger: "Pagar Bs 25,00",
       title: "Pagar a Ana",
-      description: "Escanea el QR en la app de tu banco y avisa cuando hayas pagado.",
     });
   });
 
@@ -25,8 +24,7 @@ describe("settlementPaymentCopy", () => {
       }),
     ).toEqual({
       trigger: "Registrar que te pagó",
-      title: "Registrar pago de Ana",
-      description: "Registra el monto que Ana ya te pagó.",
+      title: "Ana te pagó",
     });
   });
 });

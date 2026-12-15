@@ -16,8 +16,8 @@ export function NotificationList({ groups }: NotificationListProps) {
     return (
       <Reveal>
         <EmptyState
-          title="Sin notificaciones"
-          description="Te avisamos cuando pase algo: cobros nuevos, pagos y novedades."
+          title="Todo tranquilo por acá"
+          description="Te avisamos cuando te kibeen, te paguen o Kibo traiga novedades."
         />
       </Reveal>
     );

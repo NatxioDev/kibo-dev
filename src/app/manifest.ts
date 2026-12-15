@@ -35,5 +35,23 @@ export default function manifest(): MetadataRoute.Manifest {
         purpose: "maskable",
       },
     ],
+    // Atajos al mantener presionado el ícono (Android y escritorio; iOS no los muestra).
+    shortcuts: [
+      {
+        name: "Registrar un gasto",
+        short_name: "Registrar",
+        url: "/transactions/new",
+      },
+      {
+        name: "Movimientos",
+        short_name: "Movimientos",
+        url: "/transactions",
+      },
+      {
+        name: "Amigos y gastos compartidos",
+        short_name: "Amigos",
+        url: "/friends",
+      },
+    ],
   };
 }
