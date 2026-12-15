@@ -1,19 +1,27 @@
 "use client";
 
 import { motion } from "motion/react";
-import { useState, type AnimationEvent } from "react";
+import { useId, useState, type AnimationEvent } from "react";
 import { usePrefersReducedMotion } from "@/components/motion/usePrefersReducedMotion";
-import { CALMING_MOODS, MOODS, type EyeConfig } from "./moods";
+import { CALMING_MOODS, MOODS, type EyeConfig, type MouthConfig } from "./moods";
 import {
   BODY_INK_HALF,
   BODY_RING,
+  CHEEK_LEFT,
+  CHEEK_RADIUS,
+  CHEEK_RIGHT,
   EYE_LEFT,
   EYE_RIGHT,
   EYE_SWIRL_STROKE,
   MASCOT_EYE_CREAM,
   MASCOT_EYE_INK,
   MASCOT_GOLD,
+  MASCOT_CHEEK_ON_GOLD,
+  MASCOT_CHEEK_ON_INK,
   MASCOT_INK,
+  MOUTH_CLIP_LEFT,
+  MOUTH_CLIP_RIGHT,
+  MOUTH_STROKE,
 } from "./shapes";
 import type { MascotMood } from "./types";
 import styles from "./KiboMascot.module.css";
@@ -60,6 +68,51 @@ function Eye({ eye, fill, still }: { eye: EyeConfig; fill: string; still: boolea
   );
 }
 
+function Mouth({ mouth, clipId }: { mouth: MouthConfig; clipId: string }) {
+  const paint = (color: string) =>
+    mouth.filled
+      ? { fill: color }
+      : {
+          fill: "none",
+          stroke: color,
+          strokeWidth: MOUTH_STROKE,
+          strokeLinecap: "round" as const,
+          strokeLinejoin: "round" as const,
+        };
+
+  return (
+    <g className={styles.mouth}>
+      <clipPath id={`${clipId}-l`}>
+        <path d={MOUTH_CLIP_LEFT} />
+      </clipPath>
+      <clipPath id={`${clipId}-r`}>
+        <path d={MOUTH_CLIP_RIGHT} />
+      </clipPath>
+      <path d={mouth.d} clipPath={`url(#${clipId}-l)`} {...paint(MASCOT_EYE_INK)} />
+      <path d={mouth.d} clipPath={`url(#${clipId}-r)`} {...paint(MASCOT_EYE_CREAM)} />
+    </g>
+  );
+}
+
+function Cheeks() {
+  return (
+    <g className={styles.cheeks}>
+      <ellipse {...CHEEK_LEFT} {...CHEEK_RADIUS} fill={MASCOT_CHEEK_ON_GOLD} opacity={0.55} />
+      <ellipse {...CHEEK_RIGHT} {...CHEEK_RADIUS} fill={MASCOT_CHEEK_ON_INK} opacity={0.5} />
+    </g>
+  );
+}
+
+/** Confeti de `celebrando`: piezas ya giradas en el path, porque la animación usa `transform`. */
+const CONFETTI = [
+  { d: "M3 -4L9 -7L13 2L7 5Z", fill: MASCOT_GOLD },
+  { d: "M88 -6L94 -4L91 6L85 4Z", fill: MASCOT_EYE_CREAM, stroke: MASCOT_EYE_INK },
+  { d: "M17 -9A3 3 0 1 0 23 -9A3 3 0 1 0 17 -9Z", fill: "var(--mascot-extra)" },
+  { d: "M101.8 14A3.2 3.2 0 1 0 108.2 14A3.2 3.2 0 1 0 101.8 14Z", fill: MASCOT_GOLD },
+  { d: "M70 -14L72 -9L77 -7L72 -5L70 0L68 -5L63 -7L68 -9Z", fill: MASCOT_GOLD },
+  { d: "M-6 22L-1 20L1 28L-4 30Z", fill: "var(--mascot-extra)" },
+];
+
 function Extras({ mood }: { mood: MascotMood }) {
   if (mood === "durmiendo") {
     return (
@@ -95,6 +148,24 @@ function Extras({ mood }: { mood: MascotMood }) {
     );
   }
 
+  if (mood === "celebrando") {
+    return (
+      <g>
+        {CONFETTI.map((piece, index) => (
+          <path
+            key={piece.d}
+            className={styles.confetti}
+            style={{ animationDelay: `${-index * 0.22}s` }}
+            d={piece.d}
+            fill={piece.fill}
+            stroke={piece.stroke}
+            strokeWidth={piece.stroke ? 1 : undefined}
+          />
+        ))}
+      </g>
+    );
+  }
+
   if (mood === "pensando") {
     return (
       <g fill="var(--mascot-extra)">
@@ -115,6 +186,7 @@ export function KiboMascot({
   className = "",
 }: KiboMascotProps) {
   const reduceMotion = usePrefersReducedMotion();
+  const clipId = `kibo-mouth-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const [prevMood, setPrevMood] = useState(mood);
   const [calmed, setCalmed] = useState(false);
   if (prevMood !== mood) {
@@ -154,6 +226,7 @@ export function KiboMascot({
       <g className={styles.body} onAnimationEnd={handleBodyAnimationEnd}>
         <path d={BODY_RING} fill={MASCOT_GOLD} fillRule="evenodd" />
         <path d={BODY_INK_HALF} fill={MASCOT_INK} />
+        {config.cheeks && detailed ? <Cheeks /> : null}
         <g className={styles.eyes}>
           <g transform={`translate(${EYE_LEFT.x} ${EYE_LEFT.y})`}>
             <g className={styles.eyeL}>
@@ -165,6 +238,7 @@ export function KiboMascot({
               <Eye eye={config.right} fill={MASCOT_EYE_CREAM} still={reduceMotion} />
             </g>
           </g>
+          {config.mouth ? <Mouth mouth={config.mouth} clipId={clipId} /> : null}
         </g>
       </g>
       {detailed ? <Extras mood={shown} /> : null}

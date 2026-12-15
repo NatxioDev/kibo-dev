@@ -10,6 +10,14 @@ import {
   EYE_TALL,
   EYE_WIDE,
   EYE_WORRY,
+  MOUTH_GRIN,
+  MOUTH_HMM,
+  MOUTH_O,
+  MOUTH_SMILE,
+  MOUTH_SMIRK,
+  MOUTH_SNORE,
+  MOUTH_WOBBLE,
+  MOUTH_ZIGZAG,
 } from "./shapes";
 import type { MascotMood } from "./types";
 
@@ -39,9 +47,18 @@ export type EyeConfig = {
   swirl?: boolean;
 };
 
+export type MouthConfig = {
+  d: string;
+  /** Forma rellena en vez de trazo (sonrisa abierta). */
+  filled?: boolean;
+};
+
 export type MoodConfig = {
   left: EyeConfig;
   right: EyeConfig;
+  /** `idle` no lleva boca: es la cara del ícono y del logo. */
+  mouth?: MouthConfig;
+  cheeks?: boolean;
 };
 
 function track(duration: number, frames: Frame[]): EyeTrack {
@@ -53,8 +70,8 @@ function track(duration: number, frames: Frame[]): EyeTrack {
   };
 }
 
-function bothEyes(eye: EyeConfig): MoodConfig {
-  return { left: eye, right: eye };
+function bothEyes(eye: EyeConfig, extra: Omit<MoodConfig, "left" | "right"> = {}): MoodConfig {
+  return { left: eye, right: eye, ...extra };
 }
 
 const IDLE_BLINK = track(6, [
@@ -132,16 +149,21 @@ const GUINO_EYE = track(3, [
 
 export const MOODS: Record<MascotMood, MoodConfig> = {
   idle: bothEyes({ pose: EYE_PILL, track: IDLE_BLINK }),
-  feliz: bothEyes({ pose: EYE_HAPPY, track: FELIZ_EYE }),
-  sorprendido: bothEyes({ pose: EYE_WIDE, track: SORPRENDIDO_EYE }),
-  preocupado: bothEyes({ pose: EYE_WORRY, track: PREOCUPADO_EYE }),
-  durmiendo: bothEyes({ pose: EYE_SLEEP }),
+  feliz: bothEyes({ pose: EYE_HAPPY, track: FELIZ_EYE }, { mouth: { d: MOUTH_SMILE }, cheeks: true }),
+  sorprendido: bothEyes({ pose: EYE_WIDE, track: SORPRENDIDO_EYE }, { mouth: { d: MOUTH_O } }),
+  preocupado: bothEyes({ pose: EYE_WORRY, track: PREOCUPADO_EYE }, { mouth: { d: MOUTH_WOBBLE } }),
+  durmiendo: bothEyes({ pose: EYE_SLEEP }, { mouth: { d: MOUTH_SNORE } }),
   guino: {
     left: { pose: EYE_PILL },
     right: { pose: EYE_HAPPY, track: GUINO_EYE },
+    mouth: { d: MOUTH_SMIRK },
   },
-  pensando: bothEyes({ pose: EYE_SMALL, track: PENSANDO_EYE }),
-  mareado: bothEyes({ pose: EYE_SWIRL, swirl: true }),
+  pensando: bothEyes({ pose: EYE_SMALL, track: PENSANDO_EYE }, { mouth: { d: MOUTH_HMM } }),
+  mareado: bothEyes({ pose: EYE_SWIRL, swirl: true }, { mouth: { d: MOUTH_ZIGZAG } }),
+  celebrando: bothEyes(
+    { pose: EYE_HAPPY, track: FELIZ_EYE },
+    { mouth: { d: MOUTH_GRIN, filled: true }, cheeks: true },
+  ),
 };
 
 /** Estados que reproducen 2 ciclos y vuelven a `idle`; el resto queda en loop. */
@@ -151,4 +173,5 @@ export const CALMING_MOODS: ReadonlySet<MascotMood> = new Set([
   "preocupado",
   "guino",
   "mareado",
+  "celebrando",
 ]);

@@ -14,6 +14,7 @@ const MOODS: MascotMood[] = [
   "guino",
   "pensando",
   "mareado",
+  "celebrando",
 ];
 
 export function MascotGallery() {
