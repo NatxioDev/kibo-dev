@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { PageShell } from "@/components/PageShell";
 import { KiboLoader } from "@/components/mascot/KiboLoader";
 import { KiboMascot } from "@/components/mascot/KiboMascot";
+import { KiboScene } from "@/components/mascot/KiboScene";
 import { Button } from "@/components/ui/Button";
 import { MascotGallery } from "./MascotGallery";
 
@@ -85,6 +86,22 @@ export default function MascotaDevPage() {
           </Button>
         </div>
       </Section>
+
+      {THEMES.map((theme) => (
+        <Section key={theme.name} title={`Escenas · ${theme.name}`}>
+          <div
+            className={`flex items-end justify-center gap-16 rounded-card px-5 pt-12 pb-5 ${theme.className || "bg-surface"}`}
+            style={theme.style}
+          >
+            {(["te-kibearon", "cuentas-claras"] as const).map((scene) => (
+              <span key={scene} className="flex flex-col items-center gap-4">
+                <KiboScene scene={scene} size={88} />
+                <span className="text-xs font-semibold">{scene}</span>
+              </span>
+            ))}
+          </div>
+        </Section>
+      ))}
 
       {THEMES.map((theme) => (
         <Section key={theme.name} title={`Loader · ${theme.name}`}>

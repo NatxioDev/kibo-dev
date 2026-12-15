@@ -19,7 +19,7 @@ export function TransactionList({
       <Reveal>
         {filtersActive ? (
           <EmptyState
-            icon="🔎"
+            mood="pensando"
             title="Sin resultados"
             description="No hay movimientos con estos filtros."
             action={
