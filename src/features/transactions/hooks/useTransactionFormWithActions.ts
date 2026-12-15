@@ -6,7 +6,18 @@ import { showToast } from "@/components/ui/Toast";
 import type { FriendProfile } from "@/features/friends/domain/models/Friendship";
 import type { ExpenseEditContext, SplitDraft } from "@/features/splits/domain/models";
 import { resolveSplitDraft } from "@/features/splits/domain/resolveSplit";
-import { fromCents, splitEqual, toCents } from "@/features/splits/domain/splitAmount";
+import {
+  equalPercents,
+  fromCents,
+  splitEqual,
+  toCents,
+} from "@/features/splits/domain/splitAmount";
+import {
+  formatPercentInput,
+  percentDraftAmounts,
+  previewSplit,
+  type SplitFormMode,
+} from "@/features/splits/domain/splitPreview";
 import { getAccountAction } from "@/features/transactions/actions/getAccount.action";
 import { listActiveAccountsAction } from "@/features/transactions/actions/listActiveAccounts.action";
 import { listActiveCategoriesByTypeAction } from "@/features/transactions/actions/listActiveCategoriesByType.action";
@@ -44,11 +55,30 @@ type FormState = {
 type SplitState = {
   enabled: boolean;
   payerConsumes: boolean;
-  mode: "equal" | "custom";
+  mode: SplitFormMode;
   friendIds: string[];
   payerAmount: string;
   friendAmounts: Record<string, string>;
+  /** Solo en Porcentaje; se pasan a montos al guardar. */
+  payerPercent: string;
+  friendPercents: Record<string, string>;
 };
+
+/** Porcentajes iguales para quienes están en el reparto (tú primero, si consumiste). */
+function equalPercentState(
+  payerConsumes: boolean,
+  friendIds: string[],
+): Pick<SplitState, "payerPercent" | "friendPercents"> {
+  const slots = (payerConsumes ? 1 : 0) + friendIds.length;
+  const percents = equalPercents(slots).map(formatPercentInput);
+  const offset = payerConsumes ? 1 : 0;
+  return {
+    payerPercent: payerConsumes ? (percents[0] ?? "") : "",
+    friendPercents: Object.fromEntries(
+      friendIds.map((id, index) => [id, percents[index + offset] ?? ""]),
+    ),
+  };
+}
 
 type FieldErrors = Partial<Record<keyof FormState | "split", string>>;
 
@@ -123,11 +153,13 @@ function toSplitState(
       friendIds,
       payerAmount: "",
       friendAmounts: {},
+      payerPercent: "",
+      friendPercents: {},
     };
   }
 
   const friendIds = bill.participants.map((item) => item.userId);
-  let mode: "equal" | "custom" = "custom";
+  let mode: SplitFormMode = "custom";
   if (friendIds.length > 0) {
     const equal = splitEqual(bill.totalAmount, friendIds.length, bill.payerConsumes);
     const samePayer = toCents(fromCents(equal.payerCents)) === toCents(bill.payerAmount);
@@ -146,6 +178,8 @@ function toSplitState(
     friendAmounts: Object.fromEntries(
       bill.participants.map((item) => [item.userId, String(item.amount)]),
     ),
+    payerPercent: "",
+    friendPercents: {},
   };
 }
 
@@ -274,7 +308,34 @@ export function useTransactionFormWithActions({
   }
 
   function updateSplit(patch: Partial<SplitState>) {
-    setSplit((prev) => ({ ...prev, ...patch }));
+    setSplit((prev) => {
+      const next = { ...prev, ...patch };
+      // Al cambiar quién consume, el porcentaje vuelve a partes iguales.
+      if (
+        next.mode === "percent" &&
+        patch.payerConsumes !== undefined &&
+        patch.payerConsumes !== prev.payerConsumes
+      ) {
+        return { ...next, ...equalPercentState(next.payerConsumes, next.friendIds) };
+      }
+      return next;
+    });
+    setFieldErrors((prev) => ({ ...prev, split: undefined }));
+    setFormError(null);
+  }
+
+  function changeSplitMode(nextMode: SplitFormMode) {
+    setSplit((prev) => {
+      if (nextMode === prev.mode) return prev;
+      if (nextMode === "percent") {
+        return {
+          ...prev,
+          mode: nextMode,
+          ...equalPercentState(prev.payerConsumes, prev.friendIds),
+        };
+      }
+      return { ...prev, mode: nextMode };
+    });
     setFieldErrors((prev) => ({ ...prev, split: undefined }));
     setFormError(null);
   }
@@ -284,8 +345,19 @@ export function useTransactionFormWithActions({
       const friendIds = prev.friendIds.includes(id)
         ? prev.friendIds.filter((friendId) => friendId !== id)
         : [...prev.friendIds, id];
+      if (prev.mode === "percent") {
+        return { ...prev, friendIds, ...equalPercentState(prev.payerConsumes, friendIds) };
+      }
       return { ...prev, friendIds };
     });
+    setFieldErrors((prev) => ({ ...prev, split: undefined }));
+  }
+
+  function setFriendPercent(id: string, percent: string) {
+    setSplit((prev) => ({
+      ...prev,
+      friendPercents: { ...prev.friendPercents, [id]: percent },
+    }));
     setFieldErrors((prev) => ({ ...prev, split: undefined }));
   }
 
@@ -325,16 +397,33 @@ export function useTransactionFormWithActions({
     let draft: SplitDraft | null = null;
 
     if (splitting) {
-      draft = {
-        payerConsumes: split.payerConsumes,
-        mode: split.mode,
-        friendIds: split.friendIds,
-        payerAmount: Number(split.payerAmount || 0),
-        friendAmounts: split.friendIds.map((userId) => ({
-          userId,
-          amount: Number(split.friendAmounts[userId] || 0),
-        })),
-      };
+      if (split.mode === "percent") {
+        const preview = previewSplit({ ...split, totalAmount: payload.amount });
+        if (split.friendIds.length > 0 && preview.remainingBasisPoints !== 0) {
+          const nextErrors = { split: "Los porcentajes tienen que sumar 100 %." };
+          setFieldErrors(nextErrors);
+          return nextErrors;
+        }
+        const amounts = percentDraftAmounts({ ...split, totalAmount: payload.amount });
+        draft = {
+          payerConsumes: split.payerConsumes,
+          mode: "custom",
+          friendIds: split.friendIds,
+          payerAmount: amounts.payerAmount,
+          friendAmounts: amounts.friendAmounts,
+        };
+      } else {
+        draft = {
+          payerConsumes: split.payerConsumes,
+          mode: split.mode,
+          friendIds: split.friendIds,
+          payerAmount: Number(split.payerAmount || 0),
+          friendAmounts: split.friendIds.map((userId) => ({
+            userId,
+            amount: Number(split.friendAmounts[userId] || 0),
+          })),
+        };
+      }
       const resolved = resolveSplitDraft({
         totalAmount: payload.amount,
         currency: payload.currency,
@@ -403,9 +492,12 @@ export function useTransactionFormWithActions({
     updateField,
     selectAccount,
     split,
+    splitPreview: previewSplit({ ...split, totalAmount: Number(values.amount) }),
     updateSplit,
+    changeSplitMode,
     toggleFriend,
     setFriendAmount,
+    setFriendPercent,
     friends,
     fieldErrors,
     formError,

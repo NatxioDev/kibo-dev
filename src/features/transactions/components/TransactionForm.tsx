@@ -20,7 +20,10 @@ import { Currency } from "@/core/domain/value-objects";
 import { accountIcon } from "@/features/accounts/components/accountIcon";
 import { AmountInput } from "@/features/transactions/components/AmountInput";
 import { CategoryPicker } from "@/features/transactions/components/CategoryPicker";
-import { todayDateInputValue } from "@/features/transactions/components/formatters";
+import {
+  formatMoneyAmount,
+  todayDateInputValue,
+} from "@/features/transactions/components/formatters";
 import { hasExtraDetails } from "@/features/transactions/domain/formDetails";
 import { useTransactionFormWithActions } from "@/features/transactions/hooks/useTransactionFormWithActions";
 import {
@@ -30,6 +33,8 @@ import {
 import type { FriendProfile } from "@/features/friends/domain/models/Friendship";
 import { SplitWithFriends } from "@/features/splits/components/SplitWithFriends";
 import type { ExpenseEditContext } from "@/features/splits/domain/models";
+import { fromCents } from "@/features/splits/domain/splitAmount";
+import { splitSubmitLabel } from "@/features/splits/domain/splitCopy";
 import type { Transaction } from "@/features/transactions/types";
 
 type TransactionFormProps = {
@@ -46,13 +51,13 @@ const FIELD_ORDER = [
   "type",
   "amount",
   "currency",
+  "split",
   "date",
   "account_id",
   "category_id",
   "payment_method_id",
   "merchant",
   "description",
-  "split",
 ] as const;
 
 function yesterdayDateInputValue(): string {
@@ -90,9 +95,12 @@ export function TransactionForm({
     updateField,
     selectAccount,
     split,
+    splitPreview,
     updateSplit,
+    changeSplitMode,
     toggleFriend,
     setFriendAmount,
+    setFriendPercent,
     fieldErrors,
     formError,
     accounts,
@@ -134,6 +142,8 @@ export function TransactionForm({
           },
     ),
   );
+  const [otherDate, setOtherDate] = useState(false);
+  const dateInputRef = useRef<HTMLInputElement>(null);
   const pendingFocus = useRef<Partial<Record<string, string>> | null>(null);
   const [focusToken, setFocusToken] = useState(0);
 
@@ -173,28 +183,74 @@ export function TransactionForm({
   const today = todayDateInputValue();
   const yesterday = yesterdayDateInputValue();
   const currency = Currency.from(values.currency);
+  const customDate = otherDate || (values.date !== today && values.date !== yesterday);
+  const splitting =
+    showSplit && split.enabled && split.friendIds.length > 0 && splitPreview.owedCents > 0;
+  const detailsFilled = hasExtraDetails({
+    paymentMethodId: values.payment_method_id,
+    merchant: values.merchant,
+    description: values.description,
+  });
+
+  function pickDate(date: string) {
+    setOtherDate(false);
+    updateField("date", date);
+  }
+
+  function pickOtherDate() {
+    setOtherDate(true);
+    window.requestAnimationFrame(() => {
+      const input = dateInputRef.current;
+      if (!input) return;
+      input.focus();
+      try {
+        input.showPicker?.();
+      } catch {
+        // Algunos navegadores solo abren el selector con un toque directo.
+      }
+    });
+  }
+
+  const submitLabel = loading
+    ? mode === "create"
+      ? "Guardando…"
+      : "Actualizando…"
+    : isDebt
+      ? "Guardar deuda"
+      : mode !== "create"
+        ? "Guardar cambios"
+        : splitting
+          ? splitSubmitLabel(
+              split.friendIds.length,
+              formatMoneyAmount(fromCents(splitPreview.owedCents), values.currency),
+            )
+          : values.type === "INCOME"
+            ? "Guardar ingreso"
+            : "Guardar gasto";
 
   return (
     <form onSubmit={handleSubmit} noValidate className="flex w-full flex-col gap-6">
-      <div id="type" tabIndex={-1} className="rounded-control">
-        <Segmented
-          label="Tipo de transacción"
-          size="lg"
-          value={values.type}
-          disabled={loading || typeLocked}
-          onChange={(value) => updateField("type", value)}
-          options={[
-            { value: "EXPENSE", label: "Gasto" },
-            { value: "INCOME", label: "Ingreso" },
-          ]}
-        />
-      </div>
-
-      <Card className="flex flex-col gap-3 px-5 pt-4 pb-5 focus-within:ring-2 focus-within:ring-primary/50">
+      <Card className="flex flex-col gap-3 px-5 pt-4 pb-3 focus-within:ring-2 focus-within:ring-primary/50">
         <div className="flex items-center justify-between gap-3">
-          <label htmlFor="amount" className={labelClassName}>
-            {showSplit && split.enabled ? "Total de la cuenta" : "Monto"}
-          </label>
+          {isDebt ? (
+            <label htmlFor="amount" className={labelClassName}>
+              Monto de la deuda
+            </label>
+          ) : (
+            <div id="type" tabIndex={-1} className="rounded-control">
+              <Segmented
+                label="Tipo de transacción"
+                value={values.type}
+                disabled={loading || typeLocked}
+                onChange={(value) => updateField("type", value)}
+                options={[
+                  { value: "EXPENSE", label: "Gasto" },
+                  { value: "INCOME", label: "Ingreso" },
+                ]}
+                className="w-44 shadow-none"
+              />
+            </div>
+          )}
           <Segmented
             label="Moneda"
             value={values.currency}
@@ -207,6 +263,11 @@ export function TransactionForm({
             className="w-32 shadow-none"
           />
         </div>
+        {isDebt ? null : (
+          <label htmlFor="amount" className="sr-only">
+            {showSplit && split.enabled ? "Total de la cuenta" : "Monto"}
+          </label>
+        )}
         <div className="flex items-baseline gap-2">
           <span
             aria-hidden
@@ -223,42 +284,92 @@ export function TransactionForm({
             disabled={loading || amountLocked}
             onValueChange={(amount) => updateField("amount", amount)}
             {...errorProps("amount", fieldErrors.amount)}
-            className={`w-full min-w-0 bg-transparent font-display text-5xl font-extrabold tracking-[-0.045em] tabular-nums placeholder:text-muted-foreground/40 focus-visible:outline-none ${
+            className={`w-full min-w-0 bg-transparent font-display text-5xl font-extrabold tracking-[-0.045em] tabular-nums placeholder:text-muted-foreground/60 focus-visible:outline-none ${
               values.type === "INCOME" ? "text-income" : "text-foreground"
             }`}
           />
         </div>
+        {showSplit && split.enabled && !isDebt ? (
+          <p aria-hidden className="-mt-2 text-sm text-muted-foreground">
+            Total de la cuenta
+          </p>
+        ) : null}
         {fieldErrors.amount || fieldErrors.currency ? (
           <p id="amount-error" className="text-sm text-expense" aria-live="polite">
             {fieldErrors.amount ?? fieldErrors.currency}
           </p>
         ) : null}
+
+        {showSplit ? (
+          <div className="-mx-3 flex flex-col gap-1 border-t border-track pt-2">
+            <SplitWithFriends
+              enabled={split.enabled}
+              onEnabledChange={(enabled) => updateSplit({ enabled })}
+              required={splitRequired}
+              isDebt={isDebt}
+              payerConsumes={split.payerConsumes}
+              onPayerConsumesChange={(payerConsumes) => updateSplit({ payerConsumes })}
+              mode={split.mode}
+              onModeChange={changeSplitMode}
+              friends={friends}
+              selectedIds={split.friendIds}
+              onToggleFriend={toggleFriend}
+              payerAmount={split.payerAmount}
+              onPayerAmount={(payerAmount) => updateSplit({ payerAmount })}
+              friendAmounts={split.friendAmounts}
+              onFriendAmount={setFriendAmount}
+              payerPercent={split.payerPercent}
+              onPayerPercent={(payerPercent) => updateSplit({ payerPercent })}
+              friendPercents={split.friendPercents}
+              onFriendPercent={setFriendPercent}
+              preview={splitPreview}
+              totalAmount={values.amount}
+              currency={values.currency}
+              disabled={loading}
+              amountsLocked={amountLocked}
+              error={fieldErrors.split}
+            />
+          </div>
+        ) : null}
       </Card>
 
-      <Field label="Fecha" htmlFor="date" error={fieldErrors.date}>
-        <div className="flex gap-2">
-          <input
-            id="date"
-            name="date"
-            type="date"
-            value={values.date}
-            disabled={loading}
-            onChange={(event) => updateField("date", event.target.value)}
-            {...errorProps("date", fieldErrors.date)}
-            className={`${inputClassName} min-w-0 flex-1`}
-          />
+      {shareLock ? (
+        <Alert>
+          Esta es tu parte de un gasto de {shareLock.payerName}. El monto lo define quien pagó.
+          Tú puedes cambiar la categoría y la nota.
+        </Alert>
+      ) : null}
+
+      <Field label="Fecha" errorFor="date" error={fieldErrors.date}>
+        <div role="group" aria-label="Fecha" className="grid grid-cols-3 gap-2">
           {[
-            { value: today, label: "Hoy" },
-            { value: yesterday, label: "Ayer" },
+            {
+              key: "today",
+              label: "Hoy",
+              selected: !customDate && values.date === today,
+              onSelect: () => pickDate(today),
+            },
+            {
+              key: "yesterday",
+              label: "Ayer",
+              selected: !customDate && values.date === yesterday,
+              onSelect: () => pickDate(yesterday),
+            },
+            {
+              key: "other",
+              label: "Otra fecha",
+              selected: customDate,
+              onSelect: pickOtherDate,
+            },
           ].map((option) => (
             <button
-              key={option.label}
+              key={option.key}
               type="button"
-              aria-pressed={values.date === option.value}
+              aria-pressed={option.selected}
               disabled={loading}
-              onClick={() => updateField("date", option.value)}
-              className={`h-12 shrink-0 rounded-2xl border px-3.5 text-sm font-semibold shadow-card transition-colors ${
-                values.date === option.value
+              onClick={option.onSelect}
+              className={`h-12 min-w-0 rounded-2xl border px-2 text-sm font-semibold shadow-card transition-colors disabled:opacity-60 ${
+                option.selected
                   ? "border-transparent bg-primary text-primary-foreground"
                   : "glass border-border bg-surface text-foreground hover:bg-surface-muted"
               }`}
@@ -267,11 +378,30 @@ export function TransactionForm({
             </button>
           ))}
         </div>
+        {customDate ? (
+          <input
+            ref={dateInputRef}
+            id="date"
+            name="date"
+            type="date"
+            aria-label="Elegir fecha"
+            value={values.date}
+            max={today}
+            disabled={loading}
+            onChange={(event) => updateField("date", event.target.value)}
+            {...errorProps("date", fieldErrors.date)}
+            className={inputClassName}
+          />
+        ) : null}
       </Field>
 
       <Field label="Cuenta" errorFor="account_id" error={fieldErrors.account_id}>
         {loadingOptions ? (
-          <ChipSkeleton className="h-12 w-28" />
+          <div className="grid grid-cols-3 gap-2" aria-hidden>
+            {[0, 1, 2].map((i) => (
+              <span key={i} className="h-16 animate-pulse rounded-2xl bg-surface-muted" />
+            ))}
+          </div>
         ) : accounts.length === 0 ? (
           <p
             id="account_id"
@@ -287,38 +417,36 @@ export function TransactionForm({
             </Link>
           </p>
         ) : (
-          <ChipScroller>
-            <div
-              id="account_id"
-              tabIndex={-1}
-              role="group"
-              aria-label="Cuenta"
-              className="flex gap-2"
-            >
-              {!requiresAccount ? (
-                <ChoiceChip
-                  selected={values.account_id === ""}
-                  disabled={loading}
-                  onSelect={() => updateField("account_id", "")}
-                  className="h-12 min-w-28 text-sm"
-                >
-                  Sin cuenta
-                </ChoiceChip>
-              ) : null}
-              {accounts.map((account) => (
-                <ChoiceChip
-                  key={account.id}
-                  icon={accountIcon(account.type)}
-                  selected={values.account_id === account.id}
-                  disabled={loading}
-                  onSelect={() => selectAccount(account.id)}
-                  className="h-12 min-w-28 px-4 text-sm"
-                >
-                  {account.name}
-                </ChoiceChip>
-              ))}
-            </div>
-          </ChipScroller>
+          <div
+            id="account_id"
+            tabIndex={-1}
+            role="group"
+            aria-label="Cuenta"
+            className="grid grid-cols-3 gap-2 rounded-2xl"
+          >
+            {!requiresAccount ? (
+              <ChoiceChip
+                selected={values.account_id === ""}
+                disabled={loading}
+                onSelect={() => updateField("account_id", "")}
+                className="h-16 w-full min-w-0 px-2 text-sm"
+              >
+                Sin cuenta
+              </ChoiceChip>
+            ) : null}
+            {accounts.map((account) => (
+              <ChoiceChip
+                key={account.id}
+                icon={accountIcon(account.type)}
+                selected={values.account_id === account.id}
+                disabled={loading}
+                onSelect={() => selectAccount(account.id)}
+                className="h-16 w-full min-w-0 px-2 text-sm"
+              >
+                {account.name}
+              </ChoiceChip>
+            ))}
+          </div>
         )}
       </Field>
 
@@ -335,147 +463,118 @@ export function TransactionForm({
         )}
       </Field>
 
-      <Button
+      <button
         type="button"
-        variant="secondary"
         aria-expanded={detailsOpen}
+        aria-controls="transaction-details"
         onClick={() => setDetailsOpen((open) => !open)}
-        className="w-full"
+        className="glass flex min-h-14 w-full items-center gap-3 rounded-card border border-border bg-surface px-4 text-left shadow-card transition-colors hover:bg-surface-muted focus-visible:ring-2 focus-visible:ring-primary/50"
       >
-        Más detalles
+        <span className="min-w-0 flex-1 truncate text-[0.9375rem] font-semibold text-foreground">
+          Método, comercio y nota
+        </span>
+        <span className="shrink-0 text-sm font-semibold text-muted-foreground">
+          {detailsOpen ? "Ocultar" : detailsFilled ? "Editar" : "Añadir"}
+        </span>
         <DetailsChevron open={detailsOpen} />
-      </Button>
+      </button>
 
       {detailsOpen ? (
-        <div className="flex flex-col gap-6">
-      <Field
-        label="Método de pago"
-        errorFor="payment_method_id"
-        error={fieldErrors.payment_method_id}
-      >
-        {loadingOptions ? (
-          <ChipSkeleton className="h-12 w-28" />
-        ) : (
-          <ChipScroller>
-            <div
-              id="payment_method_id"
-              tabIndex={-1}
-              role="group"
-              aria-label="Método de pago"
-              className="flex gap-2"
-            >
-              <ChoiceChip
-                selected={values.payment_method_id === ""}
-                disabled={loading}
-                onSelect={() => updateField("payment_method_id", "")}
-                className="h-12 min-w-28 text-sm"
-              >
-                Sin método
-              </ChoiceChip>
-              {paymentMethods.map((method) => (
-                <ChoiceChip
-                  key={method.id}
-                  selected={values.payment_method_id === method.id}
-                  disabled={loading}
-                  onSelect={() => updateField("payment_method_id", method.id)}
-                  className="h-12 min-w-28 px-4 text-sm"
-                >
-                  {method.name}
-                </ChoiceChip>
-              ))}
-            </div>
-          </ChipScroller>
-        )}
-      </Field>
-
-      <Field
-        label={
-          <>
-            Comercio <span className="font-medium tracking-normal opacity-70">· opcional</span>
-          </>
-        }
-        htmlFor="merchant"
-        error={fieldErrors.merchant}
-      >
-        <input
-          id="merchant"
-          name="merchant"
-          type="text"
-          autoComplete="off"
-          maxLength={MERCHANT_MAX_LENGTH}
-          value={values.merchant}
-          disabled={loading}
-          onChange={(event) => updateField("merchant", event.target.value)}
-          {...errorProps("merchant", fieldErrors.merchant)}
-          className={inputClassName}
-          placeholder="Ej. Supermercado Hipermaxi…"
-        />
-      </Field>
-
-      <Field
-        label={
-          <>
-            Nota <span className="font-medium tracking-normal opacity-70">· opcional</span>
-          </>
-        }
-        htmlFor="description"
-        error={fieldErrors.description}
-        hint={
-          <span
-            className={`block text-right tabular-nums ${
-              values.description.length > DESCRIPTION_MAX_LENGTH ? "text-expense" : ""
-            }`}
+        <div id="transaction-details" className="flex flex-col gap-6">
+          <Field
+            label="Método de pago"
+            errorFor="payment_method_id"
+            error={fieldErrors.payment_method_id}
           >
-            {values.description.length}/{DESCRIPTION_MAX_LENGTH}
-          </span>
-        }
-      >
-        <textarea
-          id="description"
-          name="description"
-          rows={3}
-          maxLength={DESCRIPTION_MAX_LENGTH}
-          value={values.description}
-          disabled={loading}
-          onChange={(event) => updateField("description", event.target.value)}
-          {...errorProps("description", fieldErrors.description)}
-          className={textareaClassName}
-          placeholder="Añade un detalle…"
-        />
-      </Field>
+            {loadingOptions ? (
+              <ChipSkeleton className="h-12 w-28" />
+            ) : (
+              <div
+                id="payment_method_id"
+                tabIndex={-1}
+                role="group"
+                aria-label="Método de pago"
+                className="grid grid-cols-3 gap-2 rounded-2xl"
+              >
+                <ChoiceChip
+                  selected={values.payment_method_id === ""}
+                  disabled={loading}
+                  onSelect={() => updateField("payment_method_id", "")}
+                  className="h-12 w-full min-w-0 px-2 text-sm"
+                >
+                  Sin método
+                </ChoiceChip>
+                {paymentMethods.map((method) => (
+                  <ChoiceChip
+                    key={method.id}
+                    selected={values.payment_method_id === method.id}
+                    disabled={loading}
+                    onSelect={() => updateField("payment_method_id", method.id)}
+                    className="h-12 w-full min-w-0 px-2 text-sm"
+                  >
+                    {method.name}
+                  </ChoiceChip>
+                ))}
+              </div>
+            )}
+          </Field>
+
+          <Field
+            label={
+              <>
+                Comercio <span className="font-medium tracking-normal opacity-70">· opcional</span>
+              </>
+            }
+            htmlFor="merchant"
+            error={fieldErrors.merchant}
+          >
+            <input
+              id="merchant"
+              name="merchant"
+              type="text"
+              autoComplete="off"
+              maxLength={MERCHANT_MAX_LENGTH}
+              value={values.merchant}
+              disabled={loading}
+              onChange={(event) => updateField("merchant", event.target.value)}
+              {...errorProps("merchant", fieldErrors.merchant)}
+              className={inputClassName}
+              placeholder="Ej. Supermercado Hipermaxi…"
+            />
+          </Field>
+
+          <Field
+            label={
+              <>
+                Nota <span className="font-medium tracking-normal opacity-70">· opcional</span>
+              </>
+            }
+            htmlFor="description"
+            error={fieldErrors.description}
+            hint={
+              <span
+                className={`block text-right tabular-nums ${
+                  values.description.length > DESCRIPTION_MAX_LENGTH ? "text-expense" : ""
+                }`}
+              >
+                {values.description.length}/{DESCRIPTION_MAX_LENGTH}
+              </span>
+            }
+          >
+            <textarea
+              id="description"
+              name="description"
+              rows={3}
+              maxLength={DESCRIPTION_MAX_LENGTH}
+              value={values.description}
+              disabled={loading}
+              onChange={(event) => updateField("description", event.target.value)}
+              {...errorProps("description", fieldErrors.description)}
+              className={textareaClassName}
+              placeholder="Añade un detalle…"
+            />
+          </Field>
         </div>
-      ) : null}
-
-      {shareLock ? (
-        <Alert>
-          Esta es tu parte de un gasto de {shareLock.payerName}. El monto lo define quien pagó.
-          Tú puedes cambiar la categoría y la nota.
-        </Alert>
-      ) : null}
-
-      {showSplit ? (
-        <SplitWithFriends
-          enabled={split.enabled}
-          onEnabledChange={(enabled) => updateSplit({ enabled })}
-          showToggle={!splitRequired}
-          hidePayerConsumes={isDebt}
-          payerConsumes={split.payerConsumes}
-          onPayerConsumesChange={(payerConsumes) => updateSplit({ payerConsumes })}
-          mode={split.mode}
-          onModeChange={(nextMode) => updateSplit({ mode: nextMode })}
-          friends={friends}
-          selectedIds={split.friendIds}
-          onToggleFriend={toggleFriend}
-          payerAmount={split.payerAmount}
-          onPayerAmount={(payerAmount) => updateSplit({ payerAmount })}
-          friendAmounts={split.friendAmounts}
-          onFriendAmount={setFriendAmount}
-          totalAmount={values.amount}
-          currency={values.currency}
-          disabled={loading}
-          amountsLocked={amountLocked}
-          error={fieldErrors.split}
-        />
       ) : null}
 
       {optionsError ? <Alert>{optionsError}</Alert> : null}
@@ -483,15 +582,7 @@ export function TransactionForm({
 
       <div className="sticky bottom-[max(1rem,env(safe-area-inset-bottom))] z-10 flex flex-col gap-2">
         <Button type="submit" size="lg" loading={loading} className="w-full">
-          {loading
-            ? mode === "create"
-              ? "Guardando…"
-              : "Actualizando…"
-            : isDebt
-              ? "Guardar deuda"
-              : mode === "create"
-                ? "Guardar transacción"
-                : "Guardar cambios"}
+          {submitLabel}
         </Button>
       </div>
       <Button variant="ghost" onClick={handleCancel} disabled={loading} className="-mt-3">
@@ -511,7 +602,7 @@ function DetailsChevron({ open }: { open: boolean }) {
       strokeWidth="2"
       strokeLinecap="round"
       strokeLinejoin="round"
-      className={`h-4 w-4 transition-transform ${open ? "rotate-180" : ""}`}
+      className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`}
       aria-hidden
     >
       <path d="M6 9l6 6 6-6" />

@@ -69,3 +69,45 @@ export function distributeRemainder(
   cents[0] += remainingCents - base * slots;
   return cents;
 }
+
+/** Un reparto completo en porcentaje: 100 % expresado en centésimas de punto. */
+export const FULL_BASIS_POINTS = 10000;
+
+/** Porcentaje (33.5) a centésimas de punto (3350). */
+export function toBasisPoints(percent: number): number {
+  if (!Number.isFinite(percent)) return 0;
+  return Math.round(Number((percent * 100).toPrecision(15)));
+}
+
+/** Lo que falta (positivo) o sobra (negativo) para llegar a 100 %, en centésimas de punto. */
+export function percentRemainingBasisPoints(percents: number[]): number {
+  return (
+    FULL_BASIS_POINTS -
+    percents.reduce((acc, percent) => acc + toBasisPoints(percent), 0)
+  );
+}
+
+/**
+ * Pasa porcentajes a centavos. Si suman 100 %, los centavos que sobran van a la
+ * primera parte, así la suma da el total exacto.
+ */
+export function splitByPercent(totalAmount: number, percents: number[]): number[] {
+  const totalCents = toCents(totalAmount);
+  const points = percents.map(toBasisPoints);
+  const cents = points.map((bp) =>
+    bp > 0 ? Math.floor((totalCents * bp) / FULL_BASIS_POINTS) : 0,
+  );
+  const complete =
+    points.length > 0 &&
+    points.every((bp) => bp >= 0) &&
+    points.reduce((acc, bp) => acc + bp, 0) === FULL_BASIS_POINTS;
+  if (complete && totalCents > 0) {
+    cents[0] += totalCents - cents.reduce((acc, value) => acc + value, 0);
+  }
+  return cents;
+}
+
+/** Porcentajes iguales que suman 100 %; la centésima que sobra va a la primera parte. */
+export function equalPercents(slots: number): number[] {
+  return distributeRemainder(FULL_BASIS_POINTS, slots).map((bp) => bp / 100);
+}
