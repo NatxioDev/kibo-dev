@@ -63,6 +63,8 @@ La clave pública VAPID (base64url, 65 bytes) viene por defecto en `src/features
 
 `USERNAME_CHANGE_COOLDOWN_DAYS` define cuántos días deben pasar entre cambios de `@username` (por defecto 30; `0` = sin límite). Configura las variables de Supabase también en Vercel.
 
+**Purga de QR de cobro (KIBO-174).** [`vercel.json`](vercel.json) programa un Vercel Cron diario (08:00 UTC, 04:00 en Bolivia) que llama a `/api/cron/purge-payment-qr`. La ruta borra del bucket `payment-qr` los archivos anotados al reemplazar o eliminar un QR y los objetos sin fila con más de 24 horas. Necesita `CRON_SECRET` (Vercel lo manda como `Authorization: Bearer …`) y `SUPABASE_SECRET_KEY` en Production; sin `CRON_SECRET` la ruta responde 404. El proxy deja pasar `/api/cron/` sin sesión, porque cada ruta valida el secreto. Los crons de Vercel solo corren en el deploy de producción.
+
 4. Arrancar en desarrollo:
 
 ```bash
