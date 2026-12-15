@@ -19,13 +19,13 @@ const CATEGORIES: Array<{
     key: "shared_expenses",
     icon: "🤝",
     title: "Cobros compartidos",
-    subtitle: "Cuando te crean, actualizan o anulan un cobro",
+    subtitle: "Cuando te kibean",
   },
   {
     key: "payments",
     icon: "💸",
     title: "Pagos",
-    subtitle: "Cuando confirman o rechazan un pago",
+    subtitle: "Cuando te avisan que te pagaron, o confirman o rechazan tu pago",
   },
   {
     key: "releases",

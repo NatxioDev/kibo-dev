@@ -19,8 +19,8 @@ const FALLBACK_URL = "/notifications";
 
 /** Un push siempre debe mostrar algo: Chrome penaliza los que no lo hacen. */
 export const GENERIC_PUSH: PushPayload = {
-  title: "Kibo",
-  body: "Tienes novedades.",
+  title: "Tienes algo nuevo en Kibo",
+  body: "Ábrelo para ver qué pasó.",
   url: FALLBACK_URL,
   data: {},
 };
