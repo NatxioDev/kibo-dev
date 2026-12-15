@@ -38,10 +38,12 @@ jobs:
             exit 1
           fi
 
+      # Versión fija: la CLI cambia flags entre versiones (p. ej. --yes,
+      # --remote) y un "latest" puede romper el deploy sin tocar el repo.
       - name: Setup Supabase CLI
         uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 3.6.0
 
       # Solo se cargan los secrets definidos en GitHub; los vacíos no pisan
       # el valor que ya tenga Supabase. Se pasan por archivo para que no
@@ -65,7 +67,9 @@ jobs:
             fi
             printf "%s='%s'\n" "$name" "$value" >> "$env_file"
           done
-          supabase secrets set --env-file "$env_file" --project-ref "$SUPABASE_PROJECT_REF"
+          supabase secrets set --env-file "$env_file" --remote="$SUPABASE_PROJECT_REF" --yes
 
+      # --yes: los cambios en el proyecto remoto piden confirmación y en CI
+      # no hay terminal para responderla.
       - name: Deploy send-push
-        run: supabase functions deploy send-push --project-ref "$SUPABASE_PROJECT_REF"
+        run: supabase functions deploy send-push --remote="$SUPABASE_PROJECT_REF" --yes
