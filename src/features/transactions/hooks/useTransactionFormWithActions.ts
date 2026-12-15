@@ -18,6 +18,13 @@ import {
   previewSplit,
   type SplitFormMode,
 } from "@/features/splits/domain/splitPreview";
+import { readOfflineSnapshot } from "@/features/offline/offlineSnapshotStore";
+import {
+  type OutboxItem,
+  addToOutbox,
+  notifyOutboxChanged,
+  requestOutboxSync,
+} from "@/features/offline/outbox";
 import { getAccountAction } from "@/features/transactions/actions/getAccount.action";
 import { listActiveAccountsAction } from "@/features/transactions/actions/listActiveAccounts.action";
 import { listActiveCategoriesByTypeAction } from "@/features/transactions/actions/listActiveCategoriesByType.action";
@@ -369,6 +376,40 @@ export function useTransactionFormWithActions({
     setFieldErrors((prev) => ({ ...prev, split: undefined }));
   }
 
+  /** Deja el movimiento en la cola del dispositivo; se sube solo al volver la señal. */
+  async function saveOffline(payload: TransactionFormValues): Promise<boolean> {
+    const snapshot = await readOfflineSnapshot();
+    // Sin copia del inicio no se sabe de quién es la sesión: no se encola.
+    if (!snapshot) return false;
+
+    const category = categories.find((item) => item.id === payload.category_id);
+    const categoryName = category?.name ?? "Sin categoría";
+    const item: OutboxItem = {
+      id: crypto.randomUUID(),
+      userId: snapshot.userId,
+      createdAt: new Date().toISOString(),
+      values: payload,
+      display: {
+        icon: category?.icon?.trim() || (payload.type === "INCOME" ? "💰" : "📦"),
+        title: payload.merchant?.trim() || categoryName,
+      },
+      status: "pending",
+      error: null,
+      attempts: 0,
+    };
+    if (!(await addToOutbox(item))) return false;
+
+    notifyOutboxChanged();
+    void requestOutboxSync();
+    showToast(
+      payload.type === "INCOME"
+        ? "Sin conexión. Guardamos el ingreso y se sube solo cuando vuelva la señal."
+        : "Sin conexión. Guardamos el gasto y se sube solo cuando vuelva la señal.",
+    );
+    router.push("/");
+    return true;
+  }
+
   function submit(): FieldErrors | null {
     setFormError(null);
     setFieldErrors({});
@@ -441,13 +482,32 @@ export function useTransactionFormWithActions({
       }
     }
 
+    // Sin señal solo se puede dejar en espera un movimiento nuevo y sin dividir.
+    const canQueueOffline = mode === "create" && !draft;
+
     startTransition(async () => {
-      const result =
-        mode === "create"
-          ? await createTransactionAction(payload, draft)
-          : mode === "edit-bill" && bill
-            ? await updateSharedExpenseAction(bill.expenseId, payload, draft!)
-            : await updateTransactionAction(transaction!.id, payload, draft);
+      if (!navigator.onLine && canQueueOffline && (await saveOffline(payload))) return;
+
+      let result: Awaited<ReturnType<typeof createTransactionAction>>;
+      try {
+        result =
+          mode === "create"
+            ? await createTransactionAction(payload, draft)
+            : mode === "edit-bill" && bill
+              ? await updateSharedExpenseAction(bill.expenseId, payload, draft!)
+              : await updateTransactionAction(transaction!.id, payload, draft);
+      } catch {
+        // Solo si de verdad no hay red: con red, el pedido pudo haberse guardado.
+        if (!navigator.onLine && canQueueOffline && (await saveOffline(payload))) return;
+        setFormError(
+          navigator.onLine
+            ? "No se pudo guardar. Intenta de nuevo."
+            : draft
+              ? "Para dividir un gasto necesitas conexión. Intenta de nuevo cuando vuelva la señal."
+              : "No hay conexión. Intenta de nuevo cuando vuelva la señal.",
+        );
+        return;
+      }
 
       if (!result.success) {
         setFormError(result.error);

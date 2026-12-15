@@ -14,6 +14,11 @@ import {
   parsePushPayload,
   resolveNotificationUrl,
 } from "@/features/notifications/push/pushPayload";
+import {
+  OUTBOX_FLUSHED_MESSAGE,
+  OUTBOX_SYNC_TAG,
+  flushOutbox,
+} from "@/features/offline/outbox";
 
 declare global {
   interface WorkerGlobalScope extends SerwistGlobalConfig {
@@ -168,3 +173,28 @@ self.addEventListener("notificationclick", (event) => {
 
   event.waitUntil(focusOrOpenWindow(url));
 });
+
+/** Background Sync no está en los tipos de lib.webworker. */
+type SyncEvent = ExtendableEvent & { tag: string };
+
+/**
+ * Sube los movimientos registrados sin conexión cuando vuelve la red, aunque
+ * Kibo esté cerrado (solo navegadores con Background Sync). Si se corta por
+ * falta de red o un error del servidor, el navegador lo vuelve a intentar.
+ */
+async function syncOutbox(): Promise<void> {
+  const result = await flushOutbox();
+
+  const windows = await self.clients.matchAll({ type: "window" });
+  for (const client of windows) {
+    client.postMessage({ type: OUTBOX_FLUSHED_MESSAGE, uploaded: result.uploaded });
+  }
+
+  if (result.stoppedBy === "offline" || result.stoppedBy === "server") {
+    throw new Error("La cola offline no terminó de subir.");
+  }
+}
+
+self.addEventListener("sync", ((event: SyncEvent) => {
+  if (event.tag === OUTBOX_SYNC_TAG) event.waitUntil(syncOutbox());
+}) as EventListener);

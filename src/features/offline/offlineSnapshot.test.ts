@@ -5,7 +5,11 @@ import {
   formatMoneyAmount,
   formatTransactionAmount,
 } from "@/features/transactions/components/formatters";
-import type { TransactionWithRelations } from "@/features/transactions/domain/models";
+import type {
+  Account,
+  Category,
+  TransactionWithRelations,
+} from "@/features/transactions/domain/models";
 import {
   buildOfflineSnapshot,
   OFFLINE_CATEGORIES_LIMIT,
@@ -129,5 +133,61 @@ describe("buildOfflineSnapshot", () => {
       amount: formatMoneyAmount(10, "BOB"),
       percentage: 13,
     });
+  });
+
+  it("lleva las cuentas y categorías activas para registrar sin conexión", () => {
+    const stamp = "2026-12-01T00:00:00Z";
+    const account = (id: string, is_active: boolean): Account => ({
+      id,
+      user_id: "user-1",
+      name: `Cuenta ${id}`,
+      type: "CASH",
+      currency: "USD",
+      is_active,
+      created_at: stamp,
+      updated_at: stamp,
+    });
+    const category = (
+      id: string,
+      type: Category["type"],
+      icon: string | null,
+      is_active = true,
+    ): Category => ({
+      id,
+      user_id: "user-1",
+      name: `Categoría ${id}`,
+      type,
+      icon,
+      is_active,
+      created_at: stamp,
+      updated_at: stamp,
+    });
+
+    const snapshot = buildOfflineSnapshot({
+      userId: "user-1",
+      data: dashboard(),
+      accounts: [account("a1", true), account("a2", false)],
+      categories: [
+        category("c1", "EXPENSE", "🍔"),
+        category("c2", "INCOME", null),
+        category("c3", "EXPENSE", " "),
+        category("c4", "EXPENSE", "🚕", false),
+      ],
+      now: NOW,
+    });
+
+    expect(snapshot.catalog.accounts).toEqual([
+      { id: "a1", name: "Cuenta a1", currency: "USD" },
+    ]);
+    expect(snapshot.catalog.categories).toEqual([
+      { id: "c1", name: "Categoría c1", icon: "🍔", type: "EXPENSE" },
+      { id: "c2", name: "Categoría c2", icon: "💰", type: "INCOME" },
+      { id: "c3", name: "Categoría c3", icon: "📦", type: "EXPENSE" },
+    ]);
+  });
+
+  it("sin cuentas ni categorías deja el catálogo vacío", () => {
+    const snapshot = buildOfflineSnapshot({ userId: "user-1", data: dashboard(), now: NOW });
+    expect(snapshot.catalog).toEqual({ accounts: [], categories: [] });
   });
 });

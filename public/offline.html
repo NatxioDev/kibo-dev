@@ -227,6 +227,91 @@
         font-weight: 600;
         font-variant-numeric: tabular-nums;
       }
+      .card .hint {
+        margin: -0.5rem 0 0.75rem;
+        font-size: 0.8rem;
+      }
+      .failed {
+        color: var(--expense);
+      }
+      /* Registrar un movimiento sin conexión (se sube solo con outbox.ts). */
+      button.secondary {
+        margin-top: 0;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--foreground);
+      }
+      form {
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+      }
+      form[hidden] {
+        display: none;
+      }
+      label {
+        display: flex;
+        flex-direction: column;
+        gap: 0.35rem;
+        font-size: 0.8rem;
+        color: var(--muted-foreground);
+      }
+      input,
+      select {
+        box-sizing: border-box;
+        width: 100%;
+        height: 2.75rem;
+        padding: 0 0.85rem;
+        border: 1px solid var(--border);
+        border-radius: 0.9rem;
+        background: var(--surface);
+        color: var(--foreground);
+        font: inherit;
+        font-size: 1rem;
+      }
+      .types {
+        display: flex;
+        gap: 0.5rem;
+      }
+      .types label {
+        flex: 1;
+        flex-direction: row;
+        align-items: center;
+        justify-content: center;
+        height: 2.5rem;
+        border: 1px solid var(--border);
+        border-radius: 9999px;
+        color: var(--foreground);
+        font-size: 0.9rem;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .types input {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        opacity: 0;
+      }
+      .types label:has(input:checked) {
+        background: var(--primary);
+        color: var(--primary-foreground);
+      }
+      .types label:has(input:focus-visible) {
+        outline: 2px solid var(--foreground);
+        outline-offset: 2px;
+      }
+      .form-actions {
+        display: flex;
+        gap: 0.5rem;
+      }
+      .form-actions button {
+        flex: 1;
+        margin-top: 0;
+      }
+      #form-error {
+        color: var(--expense);
+        font-size: 0.85rem;
+      }
     </style>
   </head>
   <body>
@@ -261,15 +346,48 @@
           <h2>Gastos por categoría</h2>
           <ul id="categories"></ul>
         </div>
+        <div class="card" id="pending-card" hidden>
+          <h2>Por subir</h2>
+          <p class="hint">Se suben solos cuando vuelva la señal y todavía no cuentan en tu balance.</p>
+          <ul id="pending"></ul>
+        </div>
+        <button type="button" class="secondary" id="open-form" hidden>Registrar sin conexión</button>
+        <div class="card" id="form-card" hidden>
+          <h2>Registrar sin conexión</h2>
+          <form id="offline-form" novalidate>
+            <div class="types" role="radiogroup" aria-label="Tipo">
+              <label><input type="radio" name="type" value="EXPENSE" checked />Gasto</label>
+              <label><input type="radio" name="type" value="INCOME" />Ingreso</label>
+            </div>
+            <label>Monto<input id="f-amount" name="amount" inputmode="decimal" autocomplete="off" placeholder="0,00" required /></label>
+            <label id="f-account-label">Cuenta<select id="f-account" name="account"></select></label>
+            <label id="f-currency-label">Moneda<select id="f-currency" name="currency"><option value="BOB">Bolivianos (Bs)</option><option value="USD">Dólares ($)</option></select></label>
+            <label>Categoría<select id="f-category" name="category"></select></label>
+            <label>Comercio (opcional)<input id="f-merchant" name="merchant" maxlength="80" autocomplete="off" /></label>
+            <label>Fecha<input id="f-date" name="date" type="date" required /></label>
+            <p id="form-error" role="alert"></p>
+            <div class="form-actions">
+              <button type="button" class="secondary" id="close-form">Cancelar</button>
+              <button type="submit">Guardar</button>
+            </div>
+          </form>
+        </div>
         <div class="card">
           <h2>Últimos movimientos</h2>
           <ul id="recent"></ul>
         </div>
       </section>
-      <button type="button" onclick="location.reload()">Reintentar</button>
+      <button type="button" id="retry" onclick="location.reload()">Reintentar</button>
     </main>
     <script>
+      // Con señal, la app sube lo que quedó en espera. Si está llenando el
+      // formulario, no se le borra: se avisa y recarga al guardar.
       window.addEventListener("online", function () {
+        var form = document.getElementById("form-card");
+        if (form && !form.hidden) {
+          window.__kiboReloadWhenSaved = true;
+          return;
+        }
         location.reload();
       });
 
@@ -277,10 +395,14 @@
       // src/features/offline/offlineSnapshotStore.ts.
       (function () {
         var DB_NAME = "kibo-offline";
-        var DB_VERSION = 1;
+        var DB_VERSION = 2;
         var STORE = "snapshot";
         var KEY = "current";
+        var OUTBOX = "outbox";
+        var SYNC_TAG = "kibo-outbox";
         var MASK = "••••••";
+        var MAX_AMOUNT = 9999999999.99;
+        var MERCHANT_MAX = 80;
 
         if (!("indexedDB" in window)) return;
 
@@ -377,28 +499,271 @@
           el("snapshot").hidden = false;
         }
 
-        try {
-          var request = indexedDB.open(DB_NAME, DB_VERSION);
-          request.onupgradeneeded = function () {
-            if (!request.result.objectStoreNames.contains(STORE)) {
-              request.result.createObjectStore(STORE);
-            }
-          };
-          request.onsuccess = function () {
-            var db = request.result;
-            try {
-              var read = db.transaction(STORE, "readonly").objectStore(STORE).get(KEY);
-              read.onsuccess = function () {
-                render(read.result);
-              };
-              read.transaction.oncomplete = function () {
+        // Mismo esquema que upgradeOfflineDb en src/features/offline/offlineDb.ts.
+        function openDb(onReady) {
+          try {
+            var request = indexedDB.open(DB_NAME, DB_VERSION);
+            request.onupgradeneeded = function () {
+              var db = request.result;
+              if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE);
+              if (!db.objectStoreNames.contains(OUTBOX)) db.createObjectStore(OUTBOX, { keyPath: "id" });
+            };
+            request.onsuccess = function () {
+              var db = request.result;
+              db.onversionchange = function () {
                 db.close();
               };
-            } catch (e) {
-              db.close();
-            }
+              onReady(db);
+            };
+            request.onerror = function () {
+              onReady(null);
+            };
+          } catch (e) {
+            onReady(null);
+          }
+        }
+
+        // Mismo formato que Money.format: "-Bs 1.234,50" y "+$1,234.50".
+        function formatMoney(amount, currency, type) {
+          var usd = currency === "USD";
+          var parts = Math.abs(amount).toFixed(2).split(".");
+          var whole = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, usd ? "," : ".");
+          var number = whole + (usd ? "." : ",") + parts[1];
+          return (type === "INCOME" ? "+" : "-") + (usd ? "$" : "Bs ") + number;
+        }
+
+        function todayInLaPaz() {
+          try {
+            return new Intl.DateTimeFormat("en-CA", {
+              year: "numeric",
+              month: "2-digit",
+              day: "2-digit",
+              timeZone: "America/La_Paz",
+            }).format(new Date());
+          } catch (e) {
+            return new Date().toISOString().slice(0, 10);
+          }
+        }
+
+        function newId() {
+          if (window.crypto && typeof crypto.randomUUID === "function") return crypto.randomUUID();
+          var bytes = crypto.getRandomValues(new Uint8Array(16));
+          bytes[6] = (bytes[6] & 0x0f) | 0x40;
+          bytes[8] = (bytes[8] & 0x3f) | 0x80;
+          var hex = Array.prototype.map
+            .call(bytes, function (b) {
+              return (b + 0x100).toString(16).slice(1);
+            })
+            .join("");
+          return (
+            hex.slice(0, 8) + "-" + hex.slice(8, 12) + "-" + hex.slice(12, 16) + "-" +
+            hex.slice(16, 20) + "-" + hex.slice(20)
+          );
+        }
+
+        // "12,5" o "12.50" -> 12.5; null si no es un monto válido.
+        function parseAmount(raw) {
+          var text = String(raw || "").replace(/\s/g, "");
+          if (!/^\d+([.,]\d{1,2})?$/.test(text)) return null;
+          var value = Number(text.replace(",", "."));
+          if (!(value > 0) || value > MAX_AMOUNT) return null;
+          return value;
+        }
+
+        function requestSync() {
+          try {
+            if (!("serviceWorker" in navigator)) return;
+            navigator.serviceWorker.ready
+              .then(function (registration) {
+                if (registration.sync) return registration.sync.register(SYNC_TAG);
+              })
+              .catch(function () {});
+          } catch (e) {}
+        }
+
+        function renderPending(db, userId) {
+          var list = el("pending");
+          var read = db.transaction(OUTBOX, "readonly").objectStore(OUTBOX).getAll();
+          read.onsuccess = function () {
+            var items = (read.result || [])
+              .filter(function (item) {
+                return item && item.userId === userId;
+              })
+              .sort(function (a, b) {
+                return String(a.createdAt).localeCompare(String(b.createdAt));
+              });
+            while (list.firstChild) list.removeChild(list.firstChild);
+            items.forEach(function (item) {
+              var values = item.values || {};
+              var failed = item.status === "failed";
+              var li = row(
+                item.display ? item.display.icon : "📦",
+                item.display ? item.display.title : "Movimiento",
+                failed ? item.error || "No se pudo subir." : "Esperando conexión",
+                formatMoney(Number(values.amount) || 0, values.currency, values.type),
+                values.type === "INCOME" ? "income" : "",
+              );
+              if (failed) li.querySelector(".sub").className = "sub failed";
+              list.appendChild(li);
+            });
+            el("pending-card").hidden = items.length === 0;
           };
-        } catch (e) {}
+        }
+
+        function setupForm(db, snapshot) {
+          var catalog = snapshot.catalog;
+          if (!catalog || !catalog.categories) return;
+
+          var form = el("offline-form");
+          var accounts = catalog.accounts || [];
+          var accountSelect = el("f-account");
+          var currencySelect = el("f-currency");
+          var categorySelect = el("f-category");
+
+          accounts.forEach(function (account) {
+            accountSelect.appendChild(new Option(account.name, account.id));
+          });
+          // Con cuentas, la moneda sale de la cuenta (igual que en la app).
+          el("f-account-label").hidden = accounts.length === 0;
+          el("f-currency-label").hidden = accounts.length > 0;
+
+          function selectedType() {
+            var checked = form.querySelector('input[name="type"]:checked');
+            return checked ? checked.value : "EXPENSE";
+          }
+
+          function fillCategories() {
+            var type = selectedType();
+            while (categorySelect.firstChild) categorySelect.removeChild(categorySelect.firstChild);
+            categorySelect.appendChild(new Option("Sin categoría", ""));
+            catalog.categories.forEach(function (category) {
+              if (category.type !== type) return;
+              categorySelect.appendChild(new Option(category.icon + " " + category.name, category.id));
+            });
+          }
+
+          function reset() {
+            form.reset();
+            el("f-date").value = todayInLaPaz();
+            el("form-error").textContent = "";
+            fillCategories();
+          }
+
+          Array.prototype.forEach.call(form.querySelectorAll('input[name="type"]'), function (input) {
+            input.addEventListener("change", fillCategories);
+          });
+
+          el("open-form").hidden = false;
+          el("open-form").addEventListener("click", function () {
+            reset();
+            el("form-card").hidden = false;
+            el("open-form").hidden = true;
+            el("f-amount").focus();
+          });
+          el("close-form").addEventListener("click", function () {
+            el("form-card").hidden = true;
+            el("open-form").hidden = false;
+            if (window.__kiboReloadWhenSaved) location.reload();
+          });
+
+          form.addEventListener("submit", function (event) {
+            event.preventDefault();
+            var type = selectedType();
+            var amount = parseAmount(el("f-amount").value);
+            if (amount === null) {
+              el("form-error").textContent = "Escribe un monto mayor que 0, con hasta 2 decimales.";
+              el("f-amount").focus();
+              return;
+            }
+            var date = el("f-date").value;
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+              el("form-error").textContent = "Elige una fecha.";
+              return;
+            }
+
+            var account = null;
+            for (var i = 0; i < accounts.length; i++) {
+              if (accounts[i].id === accountSelect.value) account = accounts[i];
+            }
+            if (accounts.length > 0 && !account) {
+              el("form-error").textContent = "Selecciona una cuenta.";
+              return;
+            }
+
+            var category = null;
+            for (var j = 0; j < catalog.categories.length; j++) {
+              if (catalog.categories[j].id === categorySelect.value) category = catalog.categories[j];
+            }
+            var merchant = el("f-merchant").value.trim().slice(0, MERCHANT_MAX);
+            var categoryName = category ? category.name : "Sin categoría";
+
+            // Misma forma que OutboxItem en src/features/offline/outbox.ts.
+            var item = {
+              id: newId(),
+              userId: snapshot.userId,
+              createdAt: new Date().toISOString(),
+              values: {
+                type: type,
+                amount: amount,
+                currency: account ? account.currency : currencySelect.value,
+                date: date,
+                account_id: account ? account.id : null,
+                category_id: category ? category.id : null,
+                payment_method_id: null,
+                merchant: merchant || null,
+                description: null,
+              },
+              display: {
+                icon: category ? category.icon : type === "INCOME" ? "💰" : "📦",
+                title: merchant || categoryName,
+              },
+              status: "pending",
+              error: null,
+              attempts: 0,
+            };
+
+            try {
+              var tx = db.transaction(OUTBOX, "readwrite");
+              tx.objectStore(OUTBOX).put(item);
+              tx.oncomplete = function () {
+                requestSync();
+                if (window.__kiboReloadWhenSaved) {
+                  location.reload();
+                  return;
+                }
+                el("form-card").hidden = true;
+                el("open-form").hidden = false;
+                el("message").textContent =
+                  (type === "INCOME" ? "Ingreso guardado" : "Gasto guardado") +
+                  " en tu dispositivo. Se sube solo cuando vuelva la señal.";
+                renderPending(db, snapshot.userId);
+              };
+              tx.onerror = function () {
+                el("form-error").textContent = "No se pudo guardar en este dispositivo.";
+              };
+            } catch (e) {
+              el("form-error").textContent = "No se pudo guardar en este dispositivo.";
+            }
+          });
+        }
+
+        openDb(function (db) {
+          if (!db) return;
+          try {
+            var read = db.transaction(STORE, "readonly").objectStore(STORE).get(KEY);
+            read.onsuccess = function () {
+              var snapshot = read.result;
+              render(snapshot);
+              if (!snapshot || snapshot.version !== 1 || !snapshot.userId) return;
+              // La conexión queda abierta para el formulario; se suelta si la app
+              // necesita borrar o subir de versión la base.
+              renderPending(db, snapshot.userId);
+              setupForm(db, snapshot);
+            };
+          } catch (e) {
+            db.close();
+          }
+        });
       })();
     </script>
   </body>
