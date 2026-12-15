@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import {
@@ -21,16 +21,25 @@ import {
 export function PendingTransactionsCard({ userId }: { userId: string }) {
   const [items, setItems] = useState<OutboxItem[]>([]);
 
-  const load = useCallback(async () => {
-    const all = await listOutbox();
-    setItems(all.filter((item) => item.userId === userId));
-  }, [userId]);
-
   useEffect(() => {
+    let cancelled = false;
+
+    async function load() {
+      const all = await listOutbox();
+      if (!cancelled) setItems(all.filter((item) => item.userId === userId));
+    }
+
+    function onChange() {
+      void load();
+    }
+
     void load();
-    window.addEventListener(OUTBOX_CHANGED_EVENT, load);
-    return () => window.removeEventListener(OUTBOX_CHANGED_EVENT, load);
-  }, [load]);
+    window.addEventListener(OUTBOX_CHANGED_EVENT, onChange);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(OUTBOX_CHANGED_EVENT, onChange);
+    };
+  }, [userId]);
 
   if (items.length === 0) return null;
 
