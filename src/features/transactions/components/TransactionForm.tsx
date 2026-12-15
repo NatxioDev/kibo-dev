@@ -342,32 +342,26 @@ export function TransactionForm({
 
       <Field label="Fecha" errorFor="date" error={fieldErrors.date}>
         <div role="group" aria-label="Fecha" className="grid grid-cols-3 gap-2">
-          {[
-            {
-              key: "today",
-              label: "Hoy",
-              selected: !customDate && values.date === today,
-              onSelect: () => pickDate(today),
-            },
-            {
-              key: "yesterday",
-              label: "Ayer",
-              selected: !customDate && values.date === yesterday,
-              onSelect: () => pickDate(yesterday),
-            },
-            {
-              key: "other",
-              label: "Otra fecha",
-              selected: customDate,
-              onSelect: pickOtherDate,
-            },
-          ].map((option) => (
+          {(
+            [
+              { key: "today", label: "Hoy", selected: !customDate && values.date === today },
+              {
+                key: "yesterday",
+                label: "Ayer",
+                selected: !customDate && values.date === yesterday,
+              },
+              { key: "other", label: "Otra fecha", selected: customDate },
+            ] as const
+          ).map((option) => (
             <button
               key={option.key}
               type="button"
               aria-pressed={option.selected}
               disabled={loading}
-              onClick={option.onSelect}
+              onClick={() => {
+                if (option.key === "other") pickOtherDate();
+                else pickDate(option.key === "today" ? today : yesterday);
+              }}
               className={`h-12 min-w-0 rounded-2xl border px-2 text-sm font-semibold shadow-card transition-colors disabled:opacity-60 ${
                 option.selected
                   ? "border-transparent bg-primary text-primary-foreground"
