@@ -24,7 +24,7 @@ export function PaymentsInbox({ payments }: PaymentsInboxProps) {
       <EmptyState
         mood="idle"
         title="No hay pagos pendientes"
-        description="Cuando alguien te page algo, o cuando vos le pagues a un amigo, lo vas a ver acá."
+        description="Cuando alguien te pague algo, o cuando tú le pagues a un amigo, lo verás aquí."
       />
     );
   }
@@ -34,7 +34,7 @@ export function PaymentsInbox({ payments }: PaymentsInboxProps) {
       {toConfirm.length > 0 ? (
         <section className="flex flex-col gap-2">
           <h2 className="px-4 text-[0.6875rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
-            Te esperan · {toConfirm.length}
+            Esperando tu confirmación · {toConfirm.length}
           </h2>
           <ul className="flex flex-col gap-3">
             {toConfirm.map((payment) => (
@@ -49,7 +49,7 @@ export function PaymentsInbox({ payments }: PaymentsInboxProps) {
             ))}
           </ul>
           <p className="px-4 text-sm text-pretty text-muted-foreground">
-            Confirmá si te llegó la plata. Si no es así, rechazalo y lo vuelven a marcar.
+            Confirma si te llegó el dinero. Si no, recházalo y la otra persona puede marcarlo de nuevo.
           </p>
         </section>
       ) : null}
@@ -57,7 +57,7 @@ export function PaymentsInbox({ payments }: PaymentsInboxProps) {
       {waiting.length > 0 ? (
         <section className="flex flex-col gap-2">
           <h2 className="px-4 text-[0.6875rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
-            Esperando tu confirmación · {waiting.length}
+            Esperando que confirmen · {waiting.length}
           </h2>
           <ul className="glass divide-y divide-track overflow-hidden rounded-card border border-border bg-surface shadow-card">
             {waiting.map((payment) => (
