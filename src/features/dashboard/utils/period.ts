@@ -42,7 +42,7 @@ export function parseDashboardPeriod(
   ) {
     return value;
   }
-  return "last_3_months";
+  return "this_month";
 }
 
 export function getPeriodRange(

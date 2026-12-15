@@ -26,13 +26,13 @@ export function RecentTransactions({
     <Card as="section" className="flex flex-col gap-3 px-5 py-5">
       <div className="flex items-center justify-between gap-3">
         <h2 className="font-display text-xl font-bold tracking-[-0.03em] text-foreground">
-          Últimas transacciones
+          Últimos movimientos
         </h2>
         <Link
           href="/transactions"
           className="text-sm font-medium text-primary hover:opacity-80"
         >
-          Ver todas →
+          Ver todos →
         </Link>
       </div>
 

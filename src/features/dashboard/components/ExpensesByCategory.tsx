@@ -1,11 +1,12 @@
+import Link from "next/link";
 import { GrowBar } from "@/components/motion/GrowBar";
 import { Card } from "@/components/ui/Card";
 import {
   type CategoryColorMap,
   categoryColorOf,
-  categoryTint,
 } from "@/features/categories/categoryColor";
 import type { CategoryExpense } from "@/features/dashboard/types";
+import { groupTopCategories } from "@/features/dashboard/utils/topCategories";
 import { formatMoneyAmount } from "@/features/transactions/components/formatters";
 import type { TransactionCurrency } from "@/features/transactions/types";
 
@@ -15,66 +16,107 @@ type ExpensesByCategoryProps = {
   colors: CategoryColorMap;
 };
 
+type Slice = {
+  key: string;
+  label: string;
+  icon: string | null;
+  amount: number;
+  percentage: number;
+  color: string | null;
+};
+
 export function ExpensesByCategory({
   items,
   currency,
   colors,
 }: ExpensesByCategoryProps) {
-  const maxAmount = items.reduce((max, item) => Math.max(max, item.amount), 0);
+  const { top, rest } = groupTopCategories(items);
+  const slices: Slice[] = [
+    ...top.map((item) => ({
+      key: item.categoryId ?? "none",
+      label: item.name,
+      icon: item.icon,
+      amount: item.amount,
+      percentage: item.percentage,
+      color: categoryColorOf(colors, item.categoryId),
+    })),
+    ...(rest
+      ? [
+          {
+            key: "rest",
+            label:
+              rest.count === 1 ? "1 categoría más" : `${rest.count} categorías más`,
+            icon: null,
+            amount: rest.amount,
+            percentage: rest.percentage,
+            color: null,
+          },
+        ]
+      : []),
+  ];
+  const total = slices.reduce((sum, slice) => sum + slice.amount, 0);
 
   return (
-    <Card as="section" className="flex flex-col gap-5 px-5 py-5">
-      <h2 className="font-display text-xl font-bold tracking-[-0.03em] text-foreground">
-        Gastos por categoría
-      </h2>
+    <Card as="section" className="flex flex-col gap-4 px-5 py-5">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="font-display text-xl font-bold tracking-[-0.03em] text-foreground">
+          ¿En qué se fue?
+        </h2>
+        <Link
+          href="/reportes"
+          className="text-sm font-medium text-primary hover:opacity-80"
+        >
+          Reportes →
+        </Link>
+      </div>
 
-      {items.length === 0 ? (
+      {slices.length === 0 ? (
         <p className="text-sm text-muted-foreground">
           No hay gastos en este período para esta moneda.
         </p>
       ) : (
-        <ul className="flex flex-col gap-4">
-          {items.map((item, index) => {
-            const widthPercent =
-              maxAmount > 0 ? Math.round((item.amount / maxAmount) * 100) : 0;
-            const color = categoryColorOf(colors, item.categoryId);
+        <>
+          <div
+            className="flex h-3 gap-0.5 overflow-hidden rounded-full bg-track"
+            aria-hidden
+          >
+            {slices.map((slice, index) => (
+              <GrowBar
+                key={slice.key}
+                percent={total > 0 ? (slice.amount / total) * 100 : 0}
+                delay={0.3 + index * 0.06}
+                className={`h-full shrink-0 first:rounded-l-full last:rounded-r-full ${
+                  slice.color ? "" : "bg-muted-foreground/35"
+                }`}
+                style={slice.color ? { backgroundColor: slice.color } : undefined}
+              />
+            ))}
+          </div>
 
-            return (
-              <li key={item.categoryId ?? "none"} className="flex items-center gap-3">
+          <ul className="flex flex-col gap-3">
+            {slices.map((slice) => (
+              <li key={slice.key} className="flex items-center gap-3 text-sm">
                 <span
                   aria-hidden
-                  className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-lg"
-                  style={{ backgroundColor: categoryTint(color) }}
-                >
-                  {item.icon}
+                  className={`h-2.5 w-2.5 shrink-0 rounded-full ${
+                    slice.color ? "" : "bg-muted-foreground/35"
+                  }`}
+                  style={slice.color ? { backgroundColor: slice.color } : undefined}
+                />
+                <span className="min-w-0 flex-1 truncate text-foreground">
+                  {slice.icon ? <span aria-hidden>{slice.icon} </span> : null}
+                  {slice.label}
                 </span>
-                <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                  <div className="flex items-baseline justify-between gap-3">
-                    <p className="truncate text-sm font-medium text-foreground">
-                      {item.name}
-                    </p>
-                    <p className="shrink-0 text-sm font-semibold tabular-nums text-foreground">
-                      {formatMoneyAmount(item.amount, currency)}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <div className="h-2 flex-1 overflow-hidden rounded-full bg-track">
-                      <GrowBar
-                        percent={widthPercent}
-                        delay={0.3 + index * 0.06}
-                        className="h-full rounded-full"
-                        style={{ backgroundColor: color }}
-                      />
-                    </div>
-                    <span className="w-12 shrink-0 text-right text-xs tabular-nums text-muted-foreground">
-                      {item.percentage.toFixed(1)}%
-                    </span>
-                  </div>
-                </div>
+                <span className="shrink-0 font-semibold tabular-nums text-foreground">
+                  {formatMoneyAmount(slice.amount, currency)}
+                </span>
+                <span className="w-12 shrink-0 text-right text-xs tabular-nums text-muted-foreground">
+                  {slice.percentage.toFixed(0)}%
+                </span>
               </li>
-            );
-          })}
-        </ul>
+            ))}
+          </ul>
+        </>
       )}
     </Card>
   );

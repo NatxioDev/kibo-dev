@@ -11,16 +11,11 @@ export function DashboardHeader({ displayName, mood }: DashboardHeaderProps) {
   const firstName = displayName?.trim().split(/\s+/)[0];
 
   return (
-    <div className="flex items-end gap-4">
-      {mood ? <KiboMascot mood={mood} size={56} className="mb-1 shrink-0" /> : null}
-      <div>
-        <p className="text-[0.6875rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
-          {firstName ? `Hola, ${firstName} 👋` : "Hola 👋"}
-        </p>
-        <h1 className="mt-2 font-display text-4xl leading-[0.95] font-extrabold tracking-[-0.045em] text-foreground sm:text-5xl">
-          Tu resumen financiero
-        </h1>
-      </div>
+    <div className="flex items-center gap-3">
+      {mood ? <KiboMascot mood={mood} size={44} className="shrink-0" /> : null}
+      <h1 className="font-display text-3xl leading-none font-extrabold tracking-[-0.04em] text-foreground">
+        {firstName ? `Hola, ${firstName}` : "Hola"}
+      </h1>
     </div>
   );
 }

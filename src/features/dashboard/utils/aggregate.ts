@@ -13,7 +13,7 @@ export function aggregateDashboardData(
   period: DashboardPeriod,
   currency: TransactionCurrency,
   periodLabel: string,
-): Omit<DashboardData, "mascot"> {
+): Omit<DashboardData, "mascot" | "comparison"> {
   let income = 0;
   let expense = 0;
 
