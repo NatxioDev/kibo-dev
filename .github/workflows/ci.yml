@@ -1,0 +1,63 @@
+name: CI
+
+# Checks de cada PR hacia una release o hacia main (KIBO-173).
+on:
+  pull_request:
+    branches:
+      - main
+      - "release/**"
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # El hook de husky no hace falta en CI.
+  HUSKY: "0"
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.2.18
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Lint
+        run: bun run lint
+
+  typecheck:
+    name: Typecheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.2.18
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      # Genera next-env.d.ts y los tipos de rutas (PageProps, LayoutProps)
+      # que normalmente crea `next dev` o `next build`.
+      - name: Generate Next.js types
+        run: bunx next typegen
+      - name: Typecheck
+        run: bunx tsc --noEmit
+
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.2.18
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Tests
+        run: bun run test
