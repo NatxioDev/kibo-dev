@@ -37,6 +37,7 @@ import {
   emptyProfile,
 } from "@/features/splits/domain/sharedExpenses";
 import { mapSplitError } from "@/features/splits/infrastructure/supabase/mapSplitError";
+import { getSessionUser } from "@/lib/supabase/sessionUser";
 
 const NOT_AUTHENTICATED = "Debes iniciar sesión para ver los gastos compartidos.";
 
@@ -217,13 +218,11 @@ function amountsLocked(
 export class SupabaseSplitRepository implements SplitRepository {
   constructor(private readonly supabase: SupabaseClient) {}
 
+  // Del JWT verificado: las RPC y consultas igual pasan por RLS con ese mismo
+  // token, y así el inicio no espera un viaje a Supabase Auth antes de leer.
   private async userId(): Promise<string | null> {
-    const {
-      data: { user },
-      error,
-    } = await this.supabase.auth.getUser();
-    if (error || !user) return null;
-    return user.id;
+    const user = await getSessionUser(this.supabase);
+    return user?.id ?? null;
   }
 
   private async loadGraph(): Promise<ServiceResult<Graph>> {
