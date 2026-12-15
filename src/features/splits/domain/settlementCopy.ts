@@ -1,3 +1,4 @@
+/** Textos del botón y la hoja para pagar o registrar un pago recibido. */
 export function settlementPaymentCopy({
   iPay,
   name,
@@ -11,14 +12,11 @@ export function settlementPaymentCopy({
     return {
       trigger: `Pagar ${amountLabel}`,
       title: `Pagar a ${name}`,
-      description:
-        "Escanea el QR en la app de tu banco y avisa cuando hayas pagado.",
     };
   }
 
   return {
     trigger: "Registrar que te pagó",
-    title: `Registrar pago de ${name}`,
-    description: `Registra el monto que ${name} ya te pagó.`,
+    title: `${name} te pagó`,
   };
 }
