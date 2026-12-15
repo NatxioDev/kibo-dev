@@ -20,6 +20,7 @@ import { parseDashboardPeriod } from "@/features/dashboard/utils/period";
 import { InstallInvite } from "@/features/install/components/InstallInvite";
 import { selectMascotMood } from "@/features/mascot/selectMascotMood";
 import { OfflineSnapshotWriter } from "@/features/offline/components/OfflineSnapshotWriter";
+import { PendingTransactionsCard } from "@/features/offline/components/PendingTransactionsCard";
 import { buildOfflineSnapshot } from "@/features/offline/offlineSnapshot";
 import { GetCurrentProfile } from "@/features/profile/application/GetCurrentProfile.application";
 
@@ -36,14 +37,16 @@ export default async function HomePage({ searchParams }: HomePageProps) {
     profileRepository,
     categoryRepository,
     splitRepository,
+    accountRepository,
   } = await createServerDependencies();
-  const [result, profileResult, categoriesResult, attention, payments] =
+  const [result, profileResult, categoriesResult, attention, payments, accountsResult] =
     await Promise.all([
       new GetDashboardData(dashboardRepository).execute({ period, currency }),
       new GetCurrentProfile(profileRepository).execute(),
       new ListCategories(categoryRepository).execute(),
       splitRepository.listAttention(),
       splitRepository.countPendingPayments(),
+      accountRepository.listActive(),
     ]);
   const displayName = profileResult.success
     ? profileResult.data.display_name
@@ -61,6 +64,8 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       ? buildOfflineSnapshot({
           userId: profileResult.data.id,
           data: result.data,
+          accounts: accountsResult.success ? accountsResult.data : [],
+          categories: categoriesResult.success ? categoriesResult.data : [],
         })
       : null;
 
@@ -97,6 +102,11 @@ export default async function HomePage({ searchParams }: HomePageProps) {
             pendingPayments={payments.success ? payments.data : 0}
           />
         </Reveal>
+
+        {/* Sin Reveal: devuelve null si no hay nada esperando conexión. */}
+        {profileResult.success ? (
+          <PendingTransactionsCard userId={profileResult.data.id} />
+        ) : null}
 
         {/* Sin Reveal: devuelve null fuera de celulares y un contenedor vacío sumaría un hueco. */}
         <InstallInvite />

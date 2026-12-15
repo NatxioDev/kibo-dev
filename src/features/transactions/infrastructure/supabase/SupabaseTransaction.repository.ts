@@ -1,7 +1,10 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { TransactionRepository } from "@/features/transactions/domain/Transaction.repository";
+import type {
+  CreateTransactionOptions,
+  TransactionRepository,
+} from "@/features/transactions/domain/Transaction.repository";
 import type { ServiceResult } from "@/core/domain/ServiceResult";
 import type {
   Transaction,
@@ -30,6 +33,8 @@ const TRANSACTION_WITH_RELATIONS_SELECT = `
 function quoteFilterValue(value: string): string {
   return `"${value.replace(/["\\]/g, "\\$&")}"`;
 }
+
+const UNIQUE_VIOLATION = "23505";
 
 export class SupabaseTransactionRepository implements TransactionRepository {
   constructor(private readonly supabase: SupabaseClient) {}
@@ -179,6 +184,7 @@ export class SupabaseTransactionRepository implements TransactionRepository {
 
   async create(
     values: TransactionFormValues,
+    options: CreateTransactionOptions = {},
   ): Promise<ServiceResult<Transaction>> {
     const {
       data: { user },
@@ -195,6 +201,7 @@ export class SupabaseTransactionRepository implements TransactionRepository {
     const { data, error } = await this.supabase
       .from("transactions")
       .insert({
+        ...(options.id ? { id: options.id } : {}),
         user_id: user.id,
         account_id: values.account_id,
         category_id: values.category_id,
@@ -210,6 +217,14 @@ export class SupabaseTransactionRepository implements TransactionRepository {
       })
       .select("*")
       .single();
+
+    // Un gasto registrado sin conexión puede llegar dos veces (la app y el
+    // Service Worker lo reintentan). Si el id ya existe y es del usuario (RLS),
+    // es el mismo gasto: se devuelve el que ya está guardado.
+    if (error && options.id && error.code === UNIQUE_VIOLATION) {
+      const existing = await this.getById(options.id);
+      if (existing.success && existing.data.user_id === user.id) return existing;
+    }
 
     if (error) {
       return { success: false, error: mapTransactionError(error) };

@@ -1,4 +1,10 @@
 import type { DashboardData } from "@/features/dashboard/types";
+import type {
+  Account,
+  Category,
+  TransactionCurrency,
+  TransactionType,
+} from "@/features/transactions/domain/models";
 import {
   formatMoneyAmount,
   formatTransactionAmount,
@@ -23,6 +29,14 @@ export type OfflineSnapshot = {
   expense: string;
   categories: OfflineSnapshotCategory[];
   recent: OfflineSnapshotTransaction[];
+  /** Opciones para registrar un movimiento sin conexión desde `offline.html`. */
+  catalog: OfflineSnapshotCatalog;
+};
+
+export type OfflineSnapshotCatalog = {
+  /** Cuentas activas; la primera es la que el formulario elige por defecto. */
+  accounts: { id: string; name: string; currency: TransactionCurrency }[];
+  categories: { id: string; name: string; icon: string; type: TransactionType }[];
 };
 
 export type OfflineSnapshotCategory = {
@@ -47,10 +61,14 @@ export const OFFLINE_CATEGORIES_LIMIT = 4;
 export function buildOfflineSnapshot({
   userId,
   data,
+  accounts = [],
+  categories = [],
   now = new Date(),
 }: {
   userId: string;
   data: DashboardData;
+  accounts?: Account[];
+  categories?: Category[];
   now?: Date;
 }): OfflineSnapshot {
   const { currency } = data;
@@ -90,5 +108,18 @@ export function buildOfflineSnapshot({
         income,
       };
     }),
+    catalog: {
+      accounts: accounts
+        .filter((account) => account.is_active)
+        .map(({ id, name, currency }) => ({ id, name, currency })),
+      categories: categories
+        .filter((category) => category.is_active)
+        .map(({ id, name, icon, type }) => ({
+          id,
+          name,
+          icon: icon?.trim() || (type === "INCOME" ? "💰" : "📦"),
+          type,
+        })),
+    },
   };
 }
