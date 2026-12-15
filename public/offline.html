@@ -29,6 +29,10 @@
         --muted-foreground: rgb(68 60 44 / 0.72);
         --primary: #0b0b0f;
         --primary-foreground: #ffffff;
+        --income: #17773a;
+        --expense: #b8261c;
+        --surface: rgb(255 255 255 / 0.3);
+        --border: rgb(255 255 255 / 0.55);
       }
       .dark {
         --background: #14120d;
@@ -36,6 +40,10 @@
         --muted-foreground: rgb(235 235 245 / 0.6);
         --primary: #ffffff;
         --primary-foreground: #000000;
+        --income: #30d158;
+        --expense: #ff453a;
+        --surface: rgb(255 255 255 / 0.07);
+        --border: rgb(255 255 255 / 0.12);
       }
       html,
       body {
@@ -126,6 +134,99 @@
         font-weight: 600;
         cursor: pointer;
       }
+      /* Copia del inicio guardada en el dispositivo (ver offlineSnapshotStore.ts). */
+      main.with-snapshot {
+        justify-content: flex-start;
+        padding-top: calc(2rem + env(safe-area-inset-top));
+        padding-bottom: calc(2rem + env(safe-area-inset-bottom));
+      }
+      main.with-snapshot .kibo {
+        width: 64px;
+        height: 64px;
+      }
+      #snapshot {
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+        width: 100%;
+        max-width: 28rem;
+        text-align: left;
+      }
+      #snapshot[hidden] {
+        display: none;
+      }
+      .card {
+        padding: 1.25rem;
+        border: 1px solid var(--border);
+        border-radius: 1.75rem;
+        background: var(--surface);
+      }
+      .card h2 {
+        margin: 0 0 0.75rem;
+        font-size: 1.05rem;
+      }
+      .card p {
+        max-width: none;
+      }
+      .label {
+        font-size: 0.8rem;
+      }
+      .balance {
+        margin: 0.25rem 0 1rem;
+        font-size: 2rem;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+      }
+      .totals {
+        display: flex;
+        gap: 1.5rem;
+      }
+      .totals strong {
+        display: block;
+        font-size: 1rem;
+      }
+      .income {
+        color: var(--income);
+      }
+      .expense {
+        color: var(--expense);
+      }
+      ul {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      li {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        padding: 0.5rem 0;
+      }
+      .icon {
+        flex-shrink: 0;
+        width: 2.25rem;
+        text-align: center;
+        font-size: 1.25rem;
+      }
+      .text {
+        flex: 1;
+        min-width: 0;
+      }
+      .text span {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .text .sub {
+        font-size: 0.75rem;
+        color: var(--muted-foreground);
+      }
+      .amount {
+        flex-shrink: 0;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
     </style>
   </head>
   <body>
@@ -146,13 +247,159 @@
         <text class="z" x="84" y="20">z</text>
       </svg>
       <h1>Sin conexión</h1>
-      <p>Revisa tu conexión a internet y vuelve a intentarlo.</p>
+      <p id="message">Revisa tu conexión a internet y vuelve a intentarlo.</p>
+      <section id="snapshot" hidden>
+        <div class="card">
+          <p class="label" id="period"></p>
+          <p class="balance" id="balance"></p>
+          <div class="totals">
+            <p class="label">Ingresos<strong class="income" id="income"></strong></p>
+            <p class="label">Gastos<strong class="expense" id="expense"></strong></p>
+          </div>
+        </div>
+        <div class="card" id="categories-card" hidden>
+          <h2>Gastos por categoría</h2>
+          <ul id="categories"></ul>
+        </div>
+        <div class="card">
+          <h2>Últimos movimientos</h2>
+          <ul id="recent"></ul>
+        </div>
+      </section>
       <button type="button" onclick="location.reload()">Reintentar</button>
     </main>
     <script>
       window.addEventListener("online", function () {
         location.reload();
       });
+
+      // Copia del inicio guardada por la app. Mismos nombres que
+      // src/features/offline/offlineSnapshotStore.ts.
+      (function () {
+        var DB_NAME = "kibo-offline";
+        var DB_VERSION = 1;
+        var STORE = "snapshot";
+        var KEY = "current";
+        var MASK = "••••••";
+
+        if (!("indexedDB" in window)) return;
+
+        function el(id) {
+          return document.getElementById(id);
+        }
+
+        // Solo textContent: los textos vienen de lo que escribió el usuario.
+        function row(icon, title, subtitle, amount, amountClass) {
+          var li = document.createElement("li");
+          var iconEl = document.createElement("span");
+          iconEl.className = "icon";
+          iconEl.setAttribute("aria-hidden", "true");
+          iconEl.textContent = icon;
+          var text = document.createElement("div");
+          text.className = "text";
+          var titleEl = document.createElement("span");
+          titleEl.textContent = title;
+          var subEl = document.createElement("span");
+          subEl.className = "sub";
+          subEl.textContent = subtitle;
+          text.appendChild(titleEl);
+          text.appendChild(subEl);
+          var amountEl = document.createElement("span");
+          amountEl.className = "amount" + (amountClass ? " " + amountClass : "");
+          amountEl.textContent = amount;
+          li.appendChild(iconEl);
+          li.appendChild(text);
+          li.appendChild(amountEl);
+          return li;
+        }
+
+        function savedAtLabel(iso) {
+          var date = new Date(iso);
+          if (isNaN(date.getTime())) return null;
+          try {
+            return new Intl.DateTimeFormat("es-BO", {
+              day: "numeric",
+              month: "short",
+              hour: "2-digit",
+              minute: "2-digit",
+              hour12: false,
+              timeZone: "America/La_Paz",
+            }).format(date);
+          } catch (e) {
+            return null;
+          }
+        }
+
+        function balanceVisible() {
+          try {
+            return localStorage.getItem("kibo-balance-visible") !== "false";
+          } catch (e) {
+            return true;
+          }
+        }
+
+        function render(snapshot) {
+          if (!snapshot || snapshot.version !== 1) return;
+
+          var visible = balanceVisible();
+          var saved = savedAtLabel(snapshot.savedAt);
+          el("message").textContent = saved
+            ? "Este es tu inicio tal como estaba el " + saved + ". Puede estar desactualizado."
+            : "Este es tu último inicio guardado. Puede estar desactualizado.";
+
+          el("period").textContent = snapshot.periodLabel;
+          el("balance").textContent = visible ? snapshot.balance : MASK;
+          if (visible && snapshot.balanceNegative) el("balance").className = "balance expense";
+          el("income").textContent = visible ? snapshot.income : MASK;
+          el("expense").textContent = visible ? snapshot.expense : MASK;
+
+          var categories = el("categories");
+          (snapshot.categories || []).forEach(function (category) {
+            categories.appendChild(
+              row(category.icon, category.name, category.percentage + "% del gasto", category.amount, ""),
+            );
+          });
+          el("categories-card").hidden = categories.children.length === 0;
+
+          var recent = el("recent");
+          (snapshot.recent || []).forEach(function (item) {
+            recent.appendChild(
+              row(item.icon, item.title, item.subtitle, item.amount, item.income ? "income" : ""),
+            );
+          });
+          if (recent.children.length === 0) {
+            var empty = document.createElement("p");
+            empty.textContent = "No había movimientos en este período.";
+            recent.parentNode.appendChild(empty);
+          }
+
+          document.querySelector("main").className = "with-snapshot";
+          el("snapshot").hidden = false;
+        }
+
+        try {
+          var request = indexedDB.open(DB_NAME, DB_VERSION);
+          request.onupgradeneeded = function () {
+            if (!request.result.objectStoreNames.contains(STORE)) {
+              request.result.createObjectStore(STORE);
+            }
+          };
+          request.onsuccess = function () {
+            var db = request.result;
+            try {
+              var read = db.transaction(STORE, "readonly").objectStore(STORE).get(KEY);
+              read.onsuccess = function () {
+                render(read.result);
+              };
+              read.transaction.oncomplete = function () {
+                db.close();
+              };
+            } catch (e) {
+              db.close();
+            }
+          };
+        } catch (e) {}
+      })();
     </script>
   </body>
 </html>

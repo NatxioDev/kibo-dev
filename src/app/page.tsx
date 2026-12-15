@@ -19,6 +19,8 @@ import { RecentTransactions } from "@/features/dashboard/components/RecentTransa
 import { parseDashboardPeriod } from "@/features/dashboard/utils/period";
 import { InstallInvite } from "@/features/install/components/InstallInvite";
 import { selectMascotMood } from "@/features/mascot/selectMascotMood";
+import { OfflineSnapshotWriter } from "@/features/offline/components/OfflineSnapshotWriter";
+import { buildOfflineSnapshot } from "@/features/offline/offlineSnapshot";
 import { GetCurrentProfile } from "@/features/profile/application/GetCurrentProfile.application";
 
 type HomePageProps = {
@@ -53,9 +55,18 @@ export default async function HomePage({ searchParams }: HomePageProps) {
     result.success && !result.data.isEmpty
       ? selectMascotMood({ ...result.data, signals: result.data.mascot })
       : null;
+  // Solo la vista por defecto (este mes, BOB) es la que se ve al abrir Kibo sin conexión.
+  const offlineSnapshot =
+    result.success && profileResult.success && !params.period && !params.currency
+      ? buildOfflineSnapshot({
+          userId: profileResult.data.id,
+          data: result.data,
+        })
+      : null;
 
   return (
     <main className="flex min-h-full flex-1 flex-col px-4 pt-8 pb-32">
+      {offlineSnapshot ? <OfflineSnapshotWriter snapshot={offlineSnapshot} /> : null}
       <Stagger className="mx-auto flex w-full max-w-3xl flex-col gap-4">
         <Reveal as="header">
           <DashboardHeader displayName={displayName} mood={headerMood} />
