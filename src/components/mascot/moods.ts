@@ -152,7 +152,7 @@ export const MOODS: Record<MascotMood, MoodConfig> = {
   feliz: bothEyes({ pose: EYE_HAPPY, track: FELIZ_EYE }, { mouth: { d: MOUTH_SMILE }, cheeks: true }),
   sorprendido: bothEyes({ pose: EYE_WIDE, track: SORPRENDIDO_EYE }, { mouth: { d: MOUTH_O } }),
   preocupado: bothEyes({ pose: EYE_WORRY, track: PREOCUPADO_EYE }, { mouth: { d: MOUTH_WOBBLE } }),
-  durmiendo: bothEyes({ pose: EYE_SLEEP }, { mouth: { d: MOUTH_SNORE } }),
+  durmiendo: bothEyes({ pose: EYE_SLEEP }, { mouth: { d: MOUTH_SNORE, filled: true } }),
   guino: {
     left: { pose: EYE_PILL },
     right: { pose: EYE_HAPPY, track: GUINO_EYE },
