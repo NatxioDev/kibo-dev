@@ -21,12 +21,17 @@ import {
 import {
   BODY_INK_HALF,
   BODY_RING,
+  EYE_HAPPY,
   EYE_LEFT,
   EYE_PILL,
   EYE_RIGHT,
   MASCOT_EYE_CREAM,
   MASCOT_EYE_INK,
   MASCOT_GOLD,
+  MOUTH_CLIP_LEFT,
+  MOUTH_CLIP_RIGHT,
+  MOUTH_SMIRK,
+  MOUTH_STROKE,
 } from "../src/components/mascot/shapes";
 
 export const ASSET_VERSION = "v3";
@@ -49,6 +54,38 @@ function face(inkAttrs: string) {
   ].join("");
 }
 
+/** Kibo guiñando con media sonrisa, para el ícono grande de las notificaciones. */
+function winkFace(inkAttrs: string) {
+  const mouth = (fill: string, clip: string) =>
+    `<path d="${MOUTH_SMIRK}" fill="none" stroke="${fill}" stroke-width="${MOUTH_STROKE}" stroke-linecap="round" clip-path="url(#${clip})"/>`;
+  return [
+    `<clipPath id="mouth-l"><path d="${MOUTH_CLIP_LEFT}"/></clipPath>`,
+    `<clipPath id="mouth-r"><path d="${MOUTH_CLIP_RIGHT}"/></clipPath>`,
+    `<path d="${BODY_RING}" fill="${MASCOT_GOLD}" fill-rule="evenodd"/>`,
+    `<path d="${BODY_INK_HALF}" ${inkAttrs}/>`,
+    `<path transform="translate(${EYE_LEFT.x} ${EYE_LEFT.y})" d="${EYE_PILL}" fill="${MASCOT_EYE_INK}"/>`,
+    `<path transform="translate(${EYE_RIGHT.x} ${EYE_RIGHT.y})" d="${EYE_HAPPY}" fill="${MASCOT_EYE_CREAM}"/>`,
+    mouth(MASCOT_EYE_INK, "mouth-l"),
+    mouth(MASCOT_EYE_CREAM, "mouth-r"),
+  ].join("");
+}
+
+/**
+ * Badge de Android: el sistema usa solo el canal alfa y lo tiñe de un color, así que va en blanco
+ * sobre transparente. La cara se recorta como agujeros para que se lea como Kibo y no como un círculo.
+ */
+const badgeSvg = (() => {
+  const hole = (transform: string, d: string) => `<path transform="${transform}" d="${d}" fill="#000"/>`;
+  const mask = [
+    `<mask id="face"><rect width="100" height="100" fill="#fff"/>`,
+    hole(`translate(${EYE_LEFT.x} ${EYE_LEFT.y})`, EYE_PILL),
+    hole(`translate(${EYE_RIGHT.x} ${EYE_RIGHT.y})`, EYE_PILL),
+    `<path d="${MOUTH_SMIRK}" fill="none" stroke="#000" stroke-width="${MOUTH_STROKE}" stroke-linecap="round"/>`,
+    `</mask>`,
+  ].join("");
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="96" height="96">${mask}<circle cx="50" cy="50" r="46" fill="#fff" mask="url(#face)"/></svg>\n`;
+})();
+
 function svg(viewBox: string, body: string, size?: number) {
   const [, , width, height] = viewBox.split(" ");
   const dims = size ? `width="${size}" height="${size}"` : `width="${width}" height="${height}"`;
@@ -67,6 +104,13 @@ function appIcon(rounded: boolean) {
   return svg("0 0 1024 1024", `${rect}<g transform="translate(212 212) scale(6)">${face(`fill="${RAISED_INK}"`)}</g>`);
 }
 
+function notificationIcon() {
+  return svg(
+    "0 0 1024 1024",
+    `<rect width="1024" height="1024" rx="229" fill="${INK}"/><g transform="translate(212 212) scale(6)">${winkFace(`fill="${RAISED_INK}"`)}</g>`,
+  );
+}
+
 const faviconSvg = svg(
   "0 0 100 100",
   `<style>.ink{fill:${INK}}@media (prefers-color-scheme: dark){.ink{fill:${RAISED_INK}}}</style>${face('class="ink"')}`,
@@ -78,6 +122,8 @@ const svgs: Record<string, string> = {
   "isotipo.svg": svg("0 0 100 100", face(`fill="${INK}"`)),
   "app-icon.svg": appIcon(true),
   "app-icon-maskable.svg": appIcon(false),
+  "notification-icon.svg": notificationIcon(),
+  "notification-badge.svg": badgeSvg,
   "isologo.svg": wordmark(ISOLOGO_VIEWBOX, ISOLOGO_LETTERS, ISOLOGO_FACE_TRANSFORM, "currentColor", INK),
   "isologo-light.svg": wordmark(ISOLOGO_VIEWBOX, ISOLOGO_LETTERS, ISOLOGO_FACE_TRANSFORM, INK, INK),
   "isologo-dark.svg": wordmark(ISOLOGO_VIEWBOX, ISOLOGO_LETTERS, ISOLOGO_FACE_TRANSFORM, CREAM_TEXT, RAISED_INK),
@@ -98,6 +144,9 @@ const pngs: { name: string; source: string; size: number }[] = [
   { name: `app-icon-192-${ASSET_VERSION}.png`, source: "app-icon.svg", size: 192 },
   { name: `app-icon-512-${ASSET_VERSION}.png`, source: "app-icon.svg", size: 512 },
   { name: `app-icon-maskable-512-${ASSET_VERSION}.png`, source: "app-icon-maskable.svg", size: 512 },
+  { name: "notification-icon-192.png", source: "notification-icon.svg", size: 192 },
+  { name: "notification-badge-96.png", source: "notification-badge.svg", size: 96 },
+  { name: "notification-badge-72.png", source: "notification-badge.svg", size: 72 },
 ];
 
 function rasterize(source: string, size: number) {
@@ -153,7 +202,7 @@ try {
 
 const generated = new Set([...Object.keys(svgs), ...pngs.map(({ name }) => name)]);
 for (const file of readdirSync(BRAND_DIR)) {
-  if (/^(favicon|app-icon)/.test(file) && !generated.has(file)) {
+  if (/^(favicon|app-icon|notification-)/.test(file) && !generated.has(file)) {
     unlinkSync(join(BRAND_DIR, file));
     console.log(`eliminado ${file}`);
   }

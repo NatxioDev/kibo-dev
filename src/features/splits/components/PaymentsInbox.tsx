@@ -22,6 +22,7 @@ export function PaymentsInbox({ payments }: PaymentsInboxProps) {
   if (payments.length === 0) {
     return (
       <EmptyState
+        mood="idle"
         title="No hay pagos pendientes"
         description="Cuando alguien te page algo, o cuando vos le pagues a un amigo, lo vas a ver acá."
       />

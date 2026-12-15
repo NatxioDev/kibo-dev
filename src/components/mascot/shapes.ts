@@ -2,6 +2,9 @@ export const MASCOT_GOLD = "#e0a93b";
 export const MASCOT_EYE_INK = "#14120d";
 export const MASCOT_EYE_CREAM = "#FBF1DA";
 export const MASCOT_INK = "var(--mascot-ink)";
+/** Cachetes: un tono más tostado sobre el dorado y dorado translúcido sobre la tinta. */
+export const MASCOT_CHEEK_ON_GOLD = "#c97a22";
+export const MASCOT_CHEEK_ON_INK = "#e0a93b";
 
 export const BODY_RING =
   "M4 50A46 46 0 1 0 96 50A46 46 0 1 0 4 50ZM50 8A42 42 0 0 1 50 92Z";
@@ -37,3 +40,25 @@ export const EYE_HAPPY_SQUEEZE =
   "M-11.6 4C-11.6 -3.2 -6.96 -8 0 -8C6.96 -8 11.6 -3.2 11.6 4C11.6 0.16 6.96 -2.4 0 -2.4C-6.96 -2.4 -11.6 0.16 -11.6 4Z";
 export const EYE_HAPPY =
   "M-10.4 5.2C-10.4 -4.64 -6.24 -11.2 0 -11.2C6.24 -11.2 10.4 -4.64 10.4 5.2C10.4 0.04 6.24 -3.4 0 -3.4C-6.24 -3.4 -10.4 0.04 -10.4 5.2Z";
+
+/** Cachetes, debajo de cada ojo. */
+export const CHEEK_LEFT = { cx: 21, cy: 60 } as const;
+export const CHEEK_RIGHT = { cx: 79, cy: 60 } as const;
+export const CHEEK_RADIUS = { rx: 6.5, ry: 3.6 } as const;
+
+/**
+ * Bocas en coordenadas de la caja 100×100. Cruzan el corte del cuerpo: se dibujan dos veces,
+ * recortadas a cada mitad (tinta sobre el dorado, crema sobre la tinta), igual que los ojos.
+ */
+export const MOUTH_CLIP_LEFT = "M-20 -20H50V120H-20Z";
+export const MOUTH_CLIP_RIGHT = "M50 -20H120V120H50Z";
+export const MOUTH_STROKE = 4;
+export const MOUTH_SMILE = "M39 64Q50 77 61 64";
+/** Sonrisa abierta, rellena. */
+export const MOUTH_GRIN = "M38 63Q50 82 62 63Z";
+export const MOUTH_SMIRK = "M41 66Q52 75 61 64";
+export const MOUTH_O = "M45.8 70A4.2 5.4 0 1 0 54.2 70A4.2 5.4 0 1 0 45.8 70Z";
+export const MOUTH_SNORE = "M47.4 69.5A2.6 2.1 0 1 0 52.6 69.5A2.6 2.1 0 1 0 47.4 69.5Z";
+export const MOUTH_WOBBLE = "M39 72Q44.5 67 50 71.5Q55.5 76 61 70";
+export const MOUTH_HMM = "M46 71L57 68.5";
+export const MOUTH_ZIGZAG = "M38 70L42 67L46 71L50 67L54 71L58 67L62 70";

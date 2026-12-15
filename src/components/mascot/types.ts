@@ -6,4 +6,5 @@ export type MascotMood =
   | "durmiendo"
   | "guino"
   | "pensando"
-  | "mareado";
+  | "mareado"
+  | "celebrando";

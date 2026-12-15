@@ -1,16 +1,18 @@
 import type { ReactNode } from "react";
 import { KiboMascot } from "@/components/mascot/KiboMascot";
+import type { MascotMood } from "@/components/mascot/types";
 import { Card } from "@/components/ui/Card";
 
 type EmptyStateProps = {
-  /** Sin `icon` se muestra Kibo durmiendo. */
+  /** Sin `icon` se muestra a Kibo con este estado (por defecto, durmiendo). */
   icon?: ReactNode;
+  mood?: MascotMood;
   title: string;
   description?: ReactNode;
   action?: ReactNode;
 };
 
-export function EmptyState({ icon, title, description, action }: EmptyStateProps) {
+export function EmptyState({ icon, mood = "durmiendo", title, description, action }: EmptyStateProps) {
   return (
     <Card className="flex flex-col items-center gap-3 px-6 py-10 text-center">
       {icon ? (
@@ -21,7 +23,7 @@ export function EmptyState({ icon, title, description, action }: EmptyStateProps
           {icon}
         </span>
       ) : (
-        <KiboMascot mood="durmiendo" size={56} className="mb-3" />
+        <KiboMascot mood={mood} size={56} className="mb-3" />
       )}
       <h2 className="font-display text-xl font-extrabold tracking-[-0.03em] text-balance text-foreground">
         {title}

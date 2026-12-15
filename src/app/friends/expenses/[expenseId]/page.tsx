@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/PageHeader";
+import { KiboScene } from "@/components/mascot/KiboScene";
 import { PageShell } from "@/components/PageShell";
 import { Button } from "@/components/ui/Button";
 import { Reveal } from "@/components/motion/Reveal";
@@ -77,7 +78,11 @@ export default async function SharedExpensePage({ params }: SharedExpensePagePro
           title={title}
           description={formatTransactionDate(detail.date)}
           actions={
-            isDebtor ? null : (
+            isDebtor ? (
+              detail.shareStatus === "pending" ? (
+                <KiboScene scene="te-kibearon" size={52} className="mr-3" />
+              ) : null
+            ) : (
               <Button
                 href={`/friends/expenses/${expenseId}/edit`}
                 size="sm"

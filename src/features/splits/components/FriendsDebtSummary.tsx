@@ -1,4 +1,5 @@
 import { Reveal } from "@/components/motion/Reveal";
+import { KiboScene } from "@/components/mascot/KiboScene";
 import { StatCard } from "@/components/ui/StatCard";
 import type { CurrencyCode } from "@/core/domain/value-objects";
 import type { PersonBalance } from "@/features/splits/domain/models";
@@ -30,9 +31,13 @@ export function FriendsDebtSummary({ people }: { people: PersonBalance[] }) {
   if (active.length === 0) {
     return (
       <Reveal>
-        <p className="rounded-card border border-border bg-surface px-4 py-4 text-sm font-semibold text-foreground shadow-card">
-          Con tus amigos están a mano
-        </p>
+        <div className="flex items-center gap-4 rounded-card border border-border bg-surface px-4 py-4 shadow-card">
+          <KiboScene scene="cuentas-claras" size={44} />
+          <div>
+            <p className="font-display text-base font-extrabold text-foreground">¡Cuentas claras!</p>
+            <p className="text-sm text-muted-foreground">Con tus amigos están a mano</p>
+          </div>
+        </div>
       </Reveal>
     );
   }
