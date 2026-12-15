@@ -1,3 +1,27 @@
+## [0.19.0](https://github.com/NatxioDev/kibo-dev/compare/v0.18.0...v0.19.0) (2026-12-15)
+
+### Features
+
+* **dashboard:** rediseño del home (opción D) ([48be471](https://github.com/NatxioDev/kibo-dev/commit/48be471633a72ee93012b8584ee1b8935266a27e)), closes [#17773a](https://github.com/NatxioDev/kibo-dev/issues/17773a) [#b8261c](https://github.com/NatxioDev/kibo-dev/issues/b8261c)
+* **install:** invitar a instalar Kibo desde el inicio en celulares ([ee4de71](https://github.com/NatxioDev/kibo-dev/commit/ee4de71f110add75ccc5ebe01c64430386ca1e57))
+* **mascota:** boca bicolor, cachetes y estado celebrando ([b39fd00](https://github.com/NatxioDev/kibo-dev/commit/b39fd0087e6c227bbc52637ba2a7f69d5440d0d7))
+* **mascota:** escenas te kibearon y cuentas claras ([e864823](https://github.com/NatxioDev/kibo-dev/commit/e864823a9035d105e770a68ff600b7b68e78425a))
+* **notifications:** textos con la voz de Kibo ([24eeb6b](https://github.com/NatxioDev/kibo-dev/commit/24eeb6bb34f12fb489c41a08a90bc7332a6185eb))
+* **push:** reintentos con pg_cron, retención y deploy de send-push por CI ([c441313](https://github.com/NatxioDev/kibo-dev/commit/c441313651aa67e677771406da8fe0e29f0ca930))
+* **pwa:** atajos del ícono para registrar, movimientos y amigos ([b3bb864](https://github.com/NatxioDev/kibo-dev/commit/b3bb86487ad5214de3e70a4300e25dbdd802c2a2))
+* **pwa:** avisar cuando hay una versión nueva ([9b8a52b](https://github.com/NatxioDev/kibo-dev/commit/9b8a52bac5f0dda883bde01fb2a97b53b45eb3b8))
+* **pwa:** pantallas de arranque para iPhone y iPad ([5cc4c44](https://github.com/NatxioDev/kibo-dev/commit/5cc4c44a3d407b9d689b2519862c013c747dfc7a))
+* **splits:** dividir en una hoja con iguales, porcentaje o montos ([87046ad](https://github.com/NatxioDev/kibo-dev/commit/87046ad696ce2ec29b45771760156b9ed745d6b7))
+* **splits:** hoja de pagar con el monto primero y el QR compacto ([b545fde](https://github.com/NatxioDev/kibo-dev/commit/b545fded36fcbda45fe9796ba085a29eb8be51c3))
+
+### Bug Fixes
+
+* **brand:** badge monocromo, ícono de notificación y Kibo en la pantalla sin conexión ([60673f9](https://github.com/NatxioDev/kibo-dev/commit/60673f972ae71682f2d5c1396b1ad45cd8af681b))
+* **mascota:** rellena la boca de durmiendo ([09d243e](https://github.com/NatxioDev/kibo-dev/commit/09d243e6c68cfdec7a24a66004887b5ac8400989))
+* **payment-qr:** programar el cron diario de purga en Vercel ([2afa0ae](https://github.com/NatxioDev/kibo-dev/commit/2afa0ae146b20d50f38ab9c0e16b0b2fd6e688c6))
+* **splits:** textos de la bandeja de pagos en tú y sin errores ([800a495](https://github.com/NatxioDev/kibo-dev/commit/800a4956ee13b799425da6b39738457dfeafb082))
+* **transactions:** no pasar el selector de fecha como dato del render ([6e651a9](https://github.com/NatxioDev/kibo-dev/commit/6e651a9beca04a9a2f2447d14d85784ee36053e4))
+
 ## [0.18.0](https://github.com/NatxioDev/kibo-dev/compare/v0.17.0...v0.18.0) (2026-12-14)
 
 ### Features
