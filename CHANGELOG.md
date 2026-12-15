@@ -1,3 +1,23 @@
+## [0.20.0](https://github.com/NatxioDev/kibo-dev/compare/v0.19.0...v0.20.0) (2026-12-15)
+
+### Features
+
+* **inicio:** mostrar la copia guardada mientras carga ([e7892d8](https://github.com/NatxioDev/kibo-dev/commit/e7892d8b6505997cc3bf521659fc88fc4c0d3e66))
+* **offline:** aviso de sin conexión dentro de la app ([ff434f6](https://github.com/NatxioDev/kibo-dev/commit/ff434f6a44d0396a8b9b29dc14e1765099948f8f))
+* **offline:** borrar la copia del inicio al cerrar sesión ([8895a62](https://github.com/NatxioDev/kibo-dev/commit/8895a62bf45f44ae968dbdc679e8663c69347707))
+* **offline:** guardar en el dispositivo una copia del inicio ([094f88e](https://github.com/NatxioDev/kibo-dev/commit/094f88ee6f6a2439b696e0cff509e57eaff5b462))
+* **offline:** mostrar el último inicio en la pantalla sin conexión ([ef8bdc7](https://github.com/NatxioDev/kibo-dev/commit/ef8bdc7166a5d12353d24537d933aaa3ce27bb32))
+* **offline:** registrar gastos sin conexión y subirlos al volver la señal ([efb2beb](https://github.com/NatxioDev/kibo-dev/commit/efb2bebf5001f58ac0ed519da599c1a5c1910079))
+* **transactions:** crear un movimiento con un id del dispositivo sin duplicarlo ([85f95a6](https://github.com/NatxioDev/kibo-dev/commit/85f95a69952c2fcfab971923f9cde3eb6b79a9a7))
+
+### Bug Fixes
+
+* **offline:** cargar la tarjeta Por subir dentro del efecto ([229968f](https://github.com/NatxioDev/kibo-dev/commit/229968f0cc180ef733018feeaa1830ab38865d16))
+
+### Performance Improvements
+
+* **inicio:** abrir el inicio sin esperar consultas en cadena ([8a80d57](https://github.com/NatxioDev/kibo-dev/commit/8a80d57634440323bdfcbabbe4aae7e02c74bf9a))
+
 ## [0.19.0](https://github.com/NatxioDev/kibo-dev/compare/v0.18.0...v0.19.0) (2026-12-15)
 
 ### Features
