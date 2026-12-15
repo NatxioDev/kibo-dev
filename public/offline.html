@@ -64,6 +64,57 @@
         max-width: 20rem;
         color: var(--muted-foreground);
       }
+      .kibo {
+        overflow: visible;
+      }
+      .kibo .ink {
+        fill: #14120d;
+      }
+      .dark .kibo .ink {
+        fill: #2b2619;
+      }
+      .kibo .body {
+        transform-origin: 50% 90%;
+        animation: breathe 3.2s ease-in-out infinite;
+      }
+      .kibo .z {
+        fill: var(--foreground);
+        font-weight: 700;
+        font-size: 14px;
+        opacity: 0;
+        animation: snooze 3.2s ease-in-out infinite;
+      }
+      @keyframes breathe {
+        0%,
+        100% {
+          transform: scale(1, 1);
+        }
+        50% {
+          transform: scale(1.03, 0.97);
+        }
+      }
+      @keyframes snooze {
+        0% {
+          opacity: 0;
+          transform: translate(0, 4px);
+        }
+        40% {
+          opacity: 0.8;
+        }
+        100% {
+          opacity: 0;
+          transform: translate(6px, -10px);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .kibo .body,
+        .kibo .z {
+          animation: none;
+        }
+        .kibo .z {
+          opacity: 0.6;
+        }
+      }
       button {
         margin-top: 0.5rem;
         padding: 0.75rem 1.5rem;
@@ -79,7 +130,21 @@
   </head>
   <body>
     <main>
-      <img src="/brand/app-icon-192-v3.png" alt="" width="72" height="72" />
+      <svg class="kibo" viewBox="0 0 100 100" width="88" height="88" aria-hidden="true">
+        <defs>
+          <clipPath id="mouth-l"><path d="M-20 -20H50V120H-20Z" /></clipPath>
+          <clipPath id="mouth-r"><path d="M50 -20H120V120H50Z" /></clipPath>
+        </defs>
+        <g class="body">
+          <path d="M4 50A46 46 0 1 0 96 50A46 46 0 1 0 4 50ZM50 8A42 42 0 0 1 50 92Z" fill="#e0a93b" fill-rule="evenodd" />
+          <path class="ink" d="M50 8A42 42 0 0 1 50 92Z" />
+          <path transform="translate(29.5 46)" fill="#14120d" d="M-9.6 3.2C-9.6 2.06 -5.76 1.3 0 1.3C5.76 1.3 9.6 2.06 9.6 3.2C9.6 4.34 5.76 5.1 0 5.1C-5.76 5.1 -9.6 4.34 -9.6 3.2Z" />
+          <path transform="translate(70.5 46)" fill="#fbf1da" d="M-9.6 3.2C-9.6 2.06 -5.76 1.3 0 1.3C5.76 1.3 9.6 2.06 9.6 3.2C9.6 4.34 5.76 5.1 0 5.1C-5.76 5.1 -9.6 4.34 -9.6 3.2Z" />
+          <path clip-path="url(#mouth-l)" fill="#14120d" d="M47.4 69.5A2.6 2.1 0 1 0 52.6 69.5A2.6 2.1 0 1 0 47.4 69.5Z" />
+          <path clip-path="url(#mouth-r)" fill="#fbf1da" d="M47.4 69.5A2.6 2.1 0 1 0 52.6 69.5A2.6 2.1 0 1 0 47.4 69.5Z" />
+        </g>
+        <text class="z" x="84" y="20">z</text>
+      </svg>
       <h1>Sin conexión</h1>
       <p>Revisa tu conexión a internet y vuelve a intentarlo.</p>
       <button type="button" onclick="location.reload()">Reintentar</button>

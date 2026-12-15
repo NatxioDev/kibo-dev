@@ -103,7 +103,9 @@ const serwist = new Serwist({
 
 serwist.addEventListeners();
 
-const NOTIFICATION_ICON = "/brand/app-icon-192-v3.png";
+const NOTIFICATION_ICON = "/brand/notification-icon-192.png";
+/** Android usa solo el alfa del badge: tiene que ser una silueta blanca sobre transparente. */
+const NOTIFICATION_BADGE = "/brand/notification-badge-96.png";
 
 function readPushData(data: PushMessageData | null): unknown {
   if (!data) {
@@ -148,7 +150,7 @@ self.addEventListener("push", (event) => {
   const options: NotificationOptions & { renotify?: boolean } = {
     body: payload.body,
     icon: NOTIFICATION_ICON,
-    badge: NOTIFICATION_ICON,
+    badge: NOTIFICATION_BADGE,
     tag: payload.tag,
     // Sin `tag` no hay reemplazo que anunciar.
     renotify: Boolean(payload.tag),
