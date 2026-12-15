@@ -6,6 +6,8 @@ import { LiquidLensFilter } from "@/components/ui/LiquidLensFilter";
 import { DependencyProvider } from "@/core/context/dependency/Dependency.provider";
 import { ClarityInit } from "@/features/analytics/components/ClarityInit";
 import { WhatsNewDialog } from "@/features/changelog/components/WhatsNewDialog";
+import { ConnectionStatusBanner } from "@/features/offline/components/ConnectionStatusBanner";
+import { OutboxSyncer } from "@/features/offline/components/OutboxSyncer";
 import { InstallPromptListener } from "@/features/install/components/InstallPromptListener";
 import { PushSubscriptionResync } from "@/features/notifications/components/PushSubscriptionResync";
 import { ServiceWorkerRegistrar } from "@/features/pwa/components/ServiceWorkerRegistrar";
@@ -95,6 +97,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               {children}
               <WhatsNewDialog />
               <Toaster />
+              <ConnectionStatusBanner />
+              <OutboxSyncer />
             </DependencyProvider>
           </MotionProvider>
         </ThemeProvider>

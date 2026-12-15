@@ -3,6 +3,7 @@ import { Card } from "@/components/ui/Card";
 import { safeInternalPath } from "@/features/auth/domain/safeRedirect";
 import { GoogleSignInButton } from "@/features/auth/components/GoogleSignInButton";
 import { PasskeySignInButton } from "@/features/auth/components/PasskeySignInButton";
+import { OfflineDataCleaner } from "@/features/offline/components/OfflineDataCleaner";
 import { WelcomeScene } from "@/features/welcome/components/WelcomeScene";
 
 const ERROR_MESSAGES: Record<string, string> = {
@@ -32,6 +33,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
         </p>
       }
     >
+      <OfflineDataCleaner />
       <Card className="glass-lens flex flex-col gap-3 px-6 py-6">
         <GoogleSignInButton initialError={initialError} next={nextPath} />
         <div className="flex items-center gap-3 text-xs text-muted-foreground">

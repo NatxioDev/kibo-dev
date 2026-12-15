@@ -19,6 +19,9 @@ import { RecentTransactions } from "@/features/dashboard/components/RecentTransa
 import { parseDashboardPeriod } from "@/features/dashboard/utils/period";
 import { InstallInvite } from "@/features/install/components/InstallInvite";
 import { selectMascotMood } from "@/features/mascot/selectMascotMood";
+import { OfflineSnapshotWriter } from "@/features/offline/components/OfflineSnapshotWriter";
+import { PendingTransactionsCard } from "@/features/offline/components/PendingTransactionsCard";
+import { buildOfflineSnapshot } from "@/features/offline/offlineSnapshot";
 import { GetCurrentProfile } from "@/features/profile/application/GetCurrentProfile.application";
 
 type HomePageProps = {
@@ -34,14 +37,16 @@ export default async function HomePage({ searchParams }: HomePageProps) {
     profileRepository,
     categoryRepository,
     splitRepository,
+    accountRepository,
   } = await createServerDependencies();
-  const [result, profileResult, categoriesResult, attention, payments] =
+  const [result, profileResult, categoriesResult, attention, payments, accountsResult] =
     await Promise.all([
       new GetDashboardData(dashboardRepository).execute({ period, currency }),
       new GetCurrentProfile(profileRepository).execute(),
       new ListCategories(categoryRepository).execute(),
       splitRepository.listAttention(),
       splitRepository.countPendingPayments(),
+      accountRepository.listActive(),
     ]);
   const displayName = profileResult.success
     ? profileResult.data.display_name
@@ -53,9 +58,20 @@ export default async function HomePage({ searchParams }: HomePageProps) {
     result.success && !result.data.isEmpty
       ? selectMascotMood({ ...result.data, signals: result.data.mascot })
       : null;
+  // Solo la vista por defecto (este mes, BOB) es la que se ve al abrir Kibo sin conexión.
+  const offlineSnapshot =
+    result.success && profileResult.success && !params.period && !params.currency
+      ? buildOfflineSnapshot({
+          userId: profileResult.data.id,
+          data: result.data,
+          accounts: accountsResult.success ? accountsResult.data : [],
+          categories: categoriesResult.success ? categoriesResult.data : [],
+        })
+      : null;
 
   return (
     <main className="flex min-h-full flex-1 flex-col px-4 pt-8 pb-32">
+      {offlineSnapshot ? <OfflineSnapshotWriter snapshot={offlineSnapshot} /> : null}
       <Stagger className="mx-auto flex w-full max-w-3xl flex-col gap-4">
         <Reveal as="header">
           <DashboardHeader displayName={displayName} mood={headerMood} />
@@ -86,6 +102,11 @@ export default async function HomePage({ searchParams }: HomePageProps) {
             pendingPayments={payments.success ? payments.data : 0}
           />
         </Reveal>
+
+        {/* Sin Reveal: devuelve null si no hay nada esperando conexión. */}
+        {profileResult.success ? (
+          <PendingTransactionsCard userId={profileResult.data.id} />
+        ) : null}
 
         {/* Sin Reveal: devuelve null fuera de celulares y un contenedor vacío sumaría un hueco. */}
         <InstallInvite />

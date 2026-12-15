@@ -34,11 +34,15 @@
       * {
         box-sizing: border-box;
       }
+      [hidden] {
+        display: none !important;
+      }
       html,
       body {
         margin: 0;
         min-height: 100%;
         background: var(--background);
+        font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
       }
       main {
         padding: 2.5rem 1rem 4rem;
@@ -95,7 +99,9 @@
   </head>
   <body>
     <main aria-busy="true" aria-label="Cargando Kibo">
-      <div class="stack">
+      <!-- Copia guardada del inicio, si hay (public/home-snapshot.js). -->
+      <div class="stack" data-home-snapshot hidden></div>
+      <div class="stack" data-home-skeleton>
         <div class="title">
           <div class="b line" style="height: 1rem; width: 5rem"></div>
           <div class="b line" style="height: 2rem; width: 15rem"></div>
@@ -112,6 +118,7 @@
         </div>
       </div>
     </main>
+    <script src="/home-snapshot.js"></script>
     <script>
       // Navigate after the first frame so the skeleton is actually painted.
       requestAnimationFrame(function () {
