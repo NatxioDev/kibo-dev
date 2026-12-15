@@ -8,6 +8,7 @@ import type {
   Profile,
 } from "@/features/profile/domain/models/Profile";
 import { mapProfileError } from "@/features/profile/infrastructure/supabase/mapProfileError";
+import { getSessionUser } from "@/lib/supabase/sessionUser";
 
 const NOT_AUTHENTICATED = "Debes iniciar sesión para ver tu perfil.";
 
@@ -24,7 +25,8 @@ export class SupabaseProfileRepository implements ProfileRepository {
   }
 
   async getCurrent(): Promise<ServiceResult<CurrentProfile>> {
-    const user = await this.getUser();
+    // Lectura en cada pantalla: el JWT alcanza y evita un viaje a Supabase Auth.
+    const user = await getSessionUser(this.supabase);
     if (!user) {
       return { success: false, error: NOT_AUTHENTICATED };
     }

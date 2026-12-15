@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Suspense, use } from "react";
 import { usePathname } from "next/navigation";
 import { KiboLogo } from "@/components/ui/KiboLogo";
 import { useWhatsNew } from "@/features/changelog/hooks/useWhatsNew";
@@ -15,8 +16,26 @@ import { ProfileLink } from "@/features/settings/components/ProfileLink";
 const HIDDEN_PREFIXES = ["/login", "/auth", "/onboarding", "/settings", "/privacy", "/terms"];
 
 type AppTopBarProps = {
-  profile: CurrentProfile | null;
+  /** Llega como promesa para no frenar el layout mientras se carga el perfil. */
+  profile: Promise<CurrentProfile | null>;
 };
+
+function ProfileLinkWhenReady({
+  profile,
+  showDot,
+}: {
+  profile: Promise<CurrentProfile | null>;
+  showDot: boolean;
+}) {
+  const current = use(profile);
+  return (
+    <ProfileLink
+      avatarUrl={current?.avatar_url}
+      name={current?.display_name}
+      showDot={showDot}
+    />
+  );
+}
 
 export function AppTopBar({ profile }: AppTopBarProps) {
   const pathname = usePathname();
@@ -49,11 +68,9 @@ export function AppTopBar({ profile }: AppTopBarProps) {
             active={pathname.startsWith("/notifications")}
             unread={unread}
           />
-          <ProfileLink
-            avatarUrl={profile?.avatar_url}
-            name={profile?.display_name}
-            showDot={hasUnseen}
-          />
+          <Suspense fallback={<ProfileLink showDot={hasUnseen} />}>
+            <ProfileLinkWhenReady profile={profile} showDot={hasUnseen} />
+          </Suspense>
         </div>
       </div>
     </div>

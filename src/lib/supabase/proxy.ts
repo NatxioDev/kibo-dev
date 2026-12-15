@@ -11,6 +11,16 @@ export const PUBLIC_PREFIXES = [
   "/api/cron/",
 ];
 
+/**
+ * Recuerda, para un usuario, que ya eligió su username. Así el proxy no consulta
+ * `profiles` en cada request: corre cerca del usuario y esa consulta a la base
+ * tardaba ~0,4 s por navegación. El valor es el `sub` del JWT, de modo que otra
+ * cuenta en el mismo dispositivo vuelve a consultar. Solo evita el redirect a
+ * /onboarding; los datos siguen protegidos por RLS.
+ */
+export const ONBOARDED_COOKIE = "kibo-onboarded";
+const ONBOARDED_MAX_AGE = 60 * 60 * 24 * 365;
+
 export async function updateSession(request: NextRequest) {
   if (
     PUBLIC_PREFIXES.some((prefix) =>
@@ -90,13 +100,29 @@ export async function updateSession(request: NextRequest) {
     return isLoginRoute ? supabaseResponse : redirectTo("/login", next);
   }
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("username")
-    .eq("id", user.sub)
-    .maybeSingle();
+  const rememberedOnboarding =
+    request.cookies.get(ONBOARDED_COOKIE)?.value === user.sub;
+  let hasUsername = rememberedOnboarding;
 
-  const hasUsername = Boolean(profile?.username);
+  if (!hasUsername) {
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("username")
+      .eq("id", user.sub)
+      .maybeSingle();
+
+    hasUsername = Boolean(profile?.username);
+  }
+
+  if (hasUsername && !rememberedOnboarding) {
+    supabaseResponse.cookies.set(ONBOARDED_COOKIE, user.sub, {
+      httpOnly: true,
+      secure: request.nextUrl.protocol === "https:",
+      sameSite: "lax",
+      path: "/",
+      maxAge: ONBOARDED_MAX_AGE,
+    });
+  }
 
   if (!hasUsername && !isOnboardingRoute) {
     return redirectTo("/onboarding", pathname + request.nextUrl.search);
