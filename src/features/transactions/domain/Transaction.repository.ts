@@ -8,6 +8,14 @@ import type {
 } from "@/features/transactions/domain/models";
 import type { ListTransactionsFilters } from "@/features/transactions/utils/listFilters";
 
+export type CreateTransactionOptions = {
+  /**
+   * Id generado en el cliente para un gasto registrado sin conexión. Si ya
+   * existe, el repositorio devuelve el guardado en vez de duplicarlo.
+   */
+  id?: string;
+};
+
 export interface TransactionRepository {
   list(
     filters?: ListTransactionsFilters,
@@ -23,6 +31,7 @@ export interface TransactionRepository {
   ): Promise<ServiceResult<TransactionWithRelations>>;
   create(
     values: TransactionFormValues,
+    options?: CreateTransactionOptions,
   ): Promise<ServiceResult<Transaction>>;
   update(
     id: string,

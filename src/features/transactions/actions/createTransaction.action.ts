@@ -5,6 +5,7 @@ import { createServerDependencies } from "@/core/infrastructure/factories/create
 import { sendPush } from "@/features/notifications/push/sendPush";
 import { CreateSharedExpense } from "@/features/splits/application/CreateSharedExpense.application";
 import { CreateTransaction } from "@/features/transactions/application/CreateTransaction.application";
+import { checkTransactionAccount } from "@/features/transactions/application/checkTransactionAccount";
 import type { ServiceResult } from "@/core/domain/ServiceResult";
 import type { TransactionFormValues } from "@/features/transactions/domain/models";
 import { resolveSplitDraft } from "@/features/splits/domain/resolveSplit";
@@ -34,21 +35,11 @@ export async function createTransactionAction(
     await createServerDependencies();
 
   // Nuevas transacciones deben asociarse a una cuenta activa cuando el usuario ya tiene cuentas.
-  const activeAccounts = await accountRepository.listActive();
-  if (activeAccounts.success && activeAccounts.data.length > 0) {
-    if (!parsed.data.account_id) {
-      return { success: false, error: "Selecciona una cuenta." };
-    }
-    const owned = activeAccounts.data.some(
-      (account) => account.id === parsed.data.account_id,
-    );
-    if (!owned) {
-      return {
-        success: false,
-        error: "La cuenta seleccionada no está disponible.",
-      };
-    }
-  }
+  const accountError = await checkTransactionAccount(
+    accountRepository,
+    parsed.data.account_id,
+  );
+  if (accountError) return { success: false, error: accountError };
 
   if (split && parsed.data.type === "EXPENSE") {
     const draft = splitDraftSchema.safeParse(split);
