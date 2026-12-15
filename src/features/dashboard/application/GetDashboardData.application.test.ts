@@ -140,3 +140,30 @@ describe("GetDashboardData · mascota", () => {
     expect(result).toEqual({ success: false, error: "boom" });
   });
 });
+
+describe("GetDashboardData · comparación de gasto", () => {
+  it("compara este mes con el mes anterior hasta el mismo día", async () => {
+    const data = await load(
+      new FakeDashboardRepository([
+        tx("EXPENSE", 200, "2026-09-02"),
+        tx("EXPENSE", 300, "2026-09-25"),
+        tx("EXPENSE", 150, "2026-10-03"),
+      ]),
+    );
+    expect(data.comparison).toEqual({ percent: -25, previousMonth: "septiembre", toDate: true });
+  });
+
+  it("sin gasto previo no hay comparación", async () => {
+    const data = await load(new FakeDashboardRepository([tx("EXPENSE", 150, "2026-10-03")]));
+    expect(data.comparison).toBeNull();
+  });
+
+  it("si falla la consulta de señales, no hay comparación", async () => {
+    const repository = new FakeDashboardRepository(
+      [tx("EXPENSE", 200, "2026-09-02"), tx("EXPENSE", 150, "2026-10-03")],
+      (query) => query.from === "2026-07-06",
+    );
+    const data = await load(repository);
+    expect(data.comparison).toBeNull();
+  });
+});
