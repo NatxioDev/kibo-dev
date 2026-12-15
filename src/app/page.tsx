@@ -17,6 +17,7 @@ import { ExpensesByCategory } from "@/features/dashboard/components/ExpensesByCa
 import { HomeAttention } from "@/features/dashboard/components/HomeAttention";
 import { RecentTransactions } from "@/features/dashboard/components/RecentTransactions";
 import { parseDashboardPeriod } from "@/features/dashboard/utils/period";
+import { InstallInvite } from "@/features/install/components/InstallInvite";
 import { selectMascotMood } from "@/features/mascot/selectMascotMood";
 import { GetCurrentProfile } from "@/features/profile/application/GetCurrentProfile.application";
 
@@ -85,6 +86,9 @@ export default async function HomePage({ searchParams }: HomePageProps) {
             pendingPayments={payments.success ? payments.data : 0}
           />
         </Reveal>
+
+        {/* Sin Reveal: devuelve null fuera de celulares y un contenedor vacío sumaría un hueco. */}
+        <InstallInvite />
 
         {result.success ? (
           result.data.isEmpty ? (
