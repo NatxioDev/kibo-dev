@@ -43,7 +43,7 @@ export default async function SettingsPage() {
           <ListRow
             icon="🔐"
             title="Seguridad"
-            subtitle="Passkeys para entrar sin contraseña"
+            subtitle="Passkeys y contraseña"
             href="/settings/security"
           />
           <ListRow

@@ -1,10 +1,35 @@
 import type { AuthError } from "@supabase/supabase-js";
 
+export const EMAIL_NOT_CONFIRMED_MESSAGE =
+  "Todavía no confirmaste tu mail. Revisa tu bandeja de entrada o pide otro enlace.";
+
 const FRIENDLY_MESSAGES: Record<string, string> = {
   over_request_rate_limit:
     "Demasiados intentos. Espera un momento e inténtalo de nuevo.",
   provider_disabled: "El inicio de sesión con Google no está disponible.",
   signup_disabled: "El registro no está disponible en este momento.",
+  email_provider_disabled:
+    "El inicio de sesión con mail no está disponible en este momento.",
+  invalid_credentials: "El mail o la contraseña no coinciden.",
+  email_not_confirmed: EMAIL_NOT_CONFIRMED_MESSAGE,
+  user_already_exists:
+    "Ya hay una cuenta con este mail. Inicia sesión o recupera tu contraseña.",
+  email_exists:
+    "Ya hay una cuenta con este mail. Inicia sesión o recupera tu contraseña.",
+  weak_password:
+    "Esa contraseña es muy fácil de adivinar. Prueba con una más larga.",
+  same_password: "La nueva contraseña tiene que ser distinta de la actual.",
+  email_address_invalid: "Ese mail no parece válido.",
+  email_address_not_authorized:
+    "Todavía no podemos enviar mails a esa dirección. Prueba con Google.",
+  over_email_send_rate_limit:
+    "Ya te enviamos un mail hace poco. Espera unos minutos y vuelve a intentarlo.",
+  captcha_failed:
+    "No pudimos comprobar que eres una persona. Inténtalo de nuevo.",
+  reauthentication_needed:
+    "Por seguridad, cierra sesión, vuelve a entrar y prueba de nuevo.",
+  session_not_found: "Tu sesión expiró. Vuelve a iniciar sesión.",
+  otp_expired: "El enlace expiró. Pide uno nuevo.",
   webauthn_challenge_expired:
     "La solicitud de Passkey expiró. Inténtalo de nuevo.",
   ERROR_CEREMONY_ABORTED: "Cancelaste el inicio de sesión con Passkey.",
