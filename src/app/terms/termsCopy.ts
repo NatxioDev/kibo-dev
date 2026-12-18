@@ -35,7 +35,7 @@ export const TERMS_SECTIONS: TermsSection[] = [
     blocks: [
       {
         type: "p",
-        text: "Para usar Kibo necesitás una cuenta. Podés entrar con Google o con una Passkey.",
+        text: "Para usar Kibo necesitás una cuenta. Podés entrar con Google, con una Passkey o con tu mail y una contraseña.",
       },
       {
         type: "p",

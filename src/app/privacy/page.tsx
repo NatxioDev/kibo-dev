@@ -3,7 +3,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { Card } from "@/components/ui/Card";
 
 const CONTACT_EMAIL = "yamil.ignacio.paz.sea@gmail.com";
-const LAST_UPDATED = "14 de noviembre de 2026";
+const LAST_UPDATED = "18 de diciembre de 2026";
 
 export const metadata: Metadata = {
   title: "Política de privacidad · Kibo",
@@ -50,6 +50,12 @@ export default function PrivacyPage() {
             <li>Tu nombre.</li>
             <li>Tu foto de perfil.</li>
           </ul>
+          <p>
+            Si creas tu cuenta con tu mail, guardamos tu dirección de correo y
+            tu contraseña cifrada; nunca la guardamos tal cual la escribes. Tu
+            nombre visible empieza siendo la parte de tu mail antes de la @ y
+            puedes cambiarlo en Ajustes.
+          </p>
           <p>Además, guardamos la información que tú ingresas en la app:</p>
           <ul className="list-disc space-y-1 pl-5">
             <li>Tu nombre de usuario (@username) y nombre visible.</li>
@@ -118,6 +124,28 @@ export default function PrivacyPage() {
             protegido con políticas de seguridad a nivel de fila (RLS): cada
             usuario solo puede ver y modificar su propia información. Las
             comunicaciones viajan cifradas mediante HTTPS.
+          </p>
+          <p>
+            Los mails para confirmar tu cuenta o crear una contraseña nueva se
+            envían con{" "}
+            <a
+              href="https://resend.com/legal/privacy-policy"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Resend
+            </a>
+            , que solo recibe tu dirección de correo y el contenido de ese mail.
+            Para frenar registros automáticos usamos{" "}
+            <a
+              href="https://www.cloudflare.com/privacypolicy/"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Cloudflare Turnstile
+            </a>
+            , que revisa señales técnicas de tu navegador cuando te registras,
+            entras con contraseña o pides recuperarla.
           </p>
         </Section>
 
