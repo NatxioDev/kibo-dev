@@ -17,8 +17,11 @@ hace falta esta configuración, que no está en el repo.
   remitente `no-reply@usekibo.app`, nombre "Kibo".
 - **Sign In / Providers > Email**: activado, "Confirm email" encendido,
   largo mínimo de contraseña 8.
-- **URL Configuration**: Site URL `https://usekibo.app`; en Redirect URLs agregar
-  `https://usekibo.app/auth/confirm`.
+- **URL Configuration**: Site URL `https://usekibo.app`. En Redirect URLs agregar
+  `https://usekibo.app/**` y, para probar en previews,
+  `https://kibo-dev-*-cucho-corp.vercel.app/**`. Las plantillas mandan el enlace a
+  la URL que pidió la app, y Supabase solo la respeta si está en esta lista; si no,
+  usa el Site URL y el enlace del mail queda roto.
 - **Email Templates**: pegar `supabase/templates/confirmation.html` en "Confirm signup"
   (asunto "Confirma tu cuenta de Kibo") y `supabase/templates/recovery.html` en
   "Reset password" (asunto "Crea una contraseña nueva para Kibo"). Las plantillas
@@ -44,4 +47,6 @@ pasan por el captcha.
   igual que con uno nuevo (no revela que existe) y no manda mail. Esa persona puede
   usar "Olvidé mi contraseña" o Ajustes > Seguridad > Crear contraseña.
 - Quien entra con Google puede sumar contraseña desde Ajustes > Seguridad.
-- Los enlaces de los mails apuntan al Site URL, así que en previews llevan a prod.
+- Los enlaces de los mails vuelven al dominio donde se pidieron (prod o preview).
+  Prod y previews comparten el mismo proyecto de Supabase, así que una cuenta
+  creada en un preview existe también en prod.
