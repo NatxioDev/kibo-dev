@@ -501,9 +501,7 @@ export function TicketSplitSheet({
           <Segmented
             label="Cómo se reparte la propina"
             value={split}
-            onChange={(value) => {
-              if (tip.kind !== "none") setTip({ ...tip, split: value });
-            }}
+            onChange={(value) => setTip({ ...tip, split: value })}
             options={[
               { value: "proportional", label: "Según lo de cada uno" },
               { value: "equal", label: "Iguales" },
