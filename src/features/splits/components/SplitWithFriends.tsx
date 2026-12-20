@@ -52,6 +52,8 @@ type SplitWithFriendsProps = {
   disabled?: boolean;
   amountsLocked?: boolean;
   error?: string;
+  /** Abre el reparto por productos. Sin esto no se ofrece. */
+  onItemized?: () => void;
 };
 
 /**
@@ -207,6 +209,7 @@ function SplitSheet({
   disabled = false,
   amountsLocked = false,
   error,
+  onItemized,
 }: SplitSheetProps) {
   const [query, setQuery] = useState("");
   const money = Currency.from(currency);
@@ -289,6 +292,34 @@ function SplitSheet({
           <p className="rounded-2xl bg-surface-muted px-4 py-3 text-sm text-pretty text-muted-foreground">
             Ya hay un pago confirmado. Puedes cambiar la categoría y la nota, no el reparto.
           </p>
+        ) : null}
+
+        {onItemized && !isDebt && friends.length > 0 ? (
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onItemized();
+            }}
+            disabled={disabled}
+            className="glass flex min-h-16 w-full items-center gap-3 rounded-card border border-border bg-surface px-4 py-3 text-left shadow-card transition-colors hover:bg-surface-muted focus-visible:ring-2 focus-visible:ring-primary/50 disabled:opacity-60"
+          >
+            <span
+              aria-hidden
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-foreground text-background"
+            >
+              <ReceiptIcon />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[0.9375rem] font-semibold text-foreground">
+                Dividir por productos
+              </span>
+              <span className="block text-sm text-muted-foreground">
+                Cada uno paga lo que consumió, con propina.
+              </span>
+            </span>
+            <Chevron />
+          </button>
         ) : null}
 
         {friends.length === 0 ? (
@@ -669,6 +700,24 @@ function YouAvatar({ size = 28 }: { size?: number }) {
     >
       Tú
     </span>
+  );
+}
+
+function ReceiptIcon() {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-5 w-5"
+    >
+      <path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" />
+      <path d="M9 8h6M9 12h6M9 16h3" />
+    </svg>
   );
 }
 

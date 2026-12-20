@@ -5,6 +5,7 @@ import { useEffect, useState, useTransition } from "react";
 import { showToast } from "@/components/ui/Toast";
 import type { FriendProfile } from "@/features/friends/domain/models/Friendship";
 import type { ExpenseEditContext, SplitDraft } from "@/features/splits/domain/models";
+import type { ItemizedDraft } from "@/features/splits/domain/itemizedPayload";
 import { resolveSplitDraft } from "@/features/splits/domain/resolveSplit";
 import {
   equalPercents,
@@ -205,6 +206,8 @@ export function useTransactionFormWithActions({
   const [split, setSplit] = useState<SplitState>(() =>
     toSplitState(bill, preset, initialFriendId, friends),
   );
+  // Reparto por productos: reemplaza al reparto común y fija el monto al total del ticket.
+  const [itemized, setItemizedState] = useState<ItemizedDraft | null>(null);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -297,6 +300,7 @@ export function useTransactionFormWithActions({
     });
     if (key === "type" && value !== "EXPENSE") {
       setSplit((prev) => ({ ...prev, enabled: false }));
+      setItemizedState(null);
     }
     setFieldErrors((prev) => ({ ...prev, [key]: undefined }));
     setFormError(null);
@@ -312,6 +316,15 @@ export function useTransactionFormWithActions({
     }));
     setFieldErrors((prev) => ({ ...prev, account_id: undefined, currency: undefined }));
     setFormError(null);
+  }
+
+  function setItemized(draft: ItemizedDraft | null, totalCents = 0) {
+    setItemizedState(draft);
+    if (draft) {
+      setValues((prev) => ({ ...prev, amount: String(fromCents(totalCents)) }));
+      setSplit((prev) => ({ ...prev, enabled: false }));
+    }
+    setFieldErrors((prev) => ({ ...prev, split: undefined, amount: undefined }));
   }
 
   function updateSplit(patch: Partial<SplitState>) {
@@ -434,7 +447,10 @@ export function useTransactionFormWithActions({
     }
 
     const payload: TransactionFormValues = parsed.data;
-    const splitting = split.enabled && payload.type === "EXPENSE" && !shareLock;
+    const itemizedDraft =
+      itemized && mode === "create" && payload.type === "EXPENSE" ? itemized : null;
+    const splitting =
+      !itemizedDraft && split.enabled && payload.type === "EXPENSE" && !shareLock;
     let draft: SplitDraft | null = null;
 
     if (splitting) {
@@ -483,7 +499,7 @@ export function useTransactionFormWithActions({
     }
 
     // Sin señal solo se puede dejar en espera un movimiento nuevo y sin dividir.
-    const canQueueOffline = mode === "create" && !draft;
+    const canQueueOffline = mode === "create" && !draft && !itemizedDraft;
 
     startTransition(async () => {
       if (!navigator.onLine && canQueueOffline && (await saveOffline(payload))) return;
@@ -492,7 +508,7 @@ export function useTransactionFormWithActions({
       try {
         result =
           mode === "create"
-            ? await createTransactionAction(payload, draft)
+            ? await createTransactionAction(payload, draft, itemizedDraft)
             : mode === "edit-bill" && bill
               ? await updateSharedExpenseAction(bill.expenseId, payload, draft!)
               : await updateTransactionAction(transaction!.id, payload, draft);
@@ -502,7 +518,7 @@ export function useTransactionFormWithActions({
         setFormError(
           navigator.onLine
             ? "No se pudo guardar. Intenta de nuevo."
-            : draft
+            : draft || itemizedDraft
               ? "Para dividir un gasto necesitas conexión. Intenta de nuevo cuando vuelva la señal."
               : "No hay conexión. Intenta de nuevo cuando vuelva la señal.",
         );
@@ -569,7 +585,9 @@ export function useTransactionFormWithActions({
     loading: isPending,
     submit,
     requiresAccount,
-    amountLocked: Boolean(shareLock) || Boolean(bill?.amountsLocked),
+    amountLocked: Boolean(shareLock) || Boolean(bill?.amountsLocked) || Boolean(itemized),
+    itemized,
+    setItemized,
     typeLocked: Boolean(shareLock) || Boolean(bill) || isDebt,
     shareLock,
     showSplit: values.type === "EXPENSE" && !shareLock,

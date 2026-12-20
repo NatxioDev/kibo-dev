@@ -24,6 +24,7 @@ import type {
   TransactionSplitLink,
 } from "@/features/splits/domain/models";
 import type { SplitRepository } from "@/features/splits/domain/Split.repository";
+import type { ItemizedSharePayload } from "@/features/splits/domain/itemizedPayload";
 import {
   pairBalance,
   type BalanceEntry,
@@ -365,6 +366,54 @@ export class SupabaseSplitRepository implements SplitRepository {
       p_participants: split.participants.map((item) => ({
         user_id: item.userId,
         amount: item.amount,
+      })),
+    });
+
+    if (error) return fail(error);
+    const payload = data as {
+      expense_id: string;
+      transaction_id: string | null;
+      notification_ids?: string[];
+    };
+    return {
+      success: true,
+      data: {
+        expenseId: payload.expense_id,
+        transactionId: payload.transaction_id,
+        notificationIds: payload.notification_ids ?? [],
+      },
+    };
+  }
+
+  async createItemizedExpense(
+    split: ResolvedSplit,
+    detail: Pick<ItemizedSharePayload, "items" | "adjustments">,
+  ): Promise<ServiceResult<SplitWriteResult>> {
+    const user = await getSessionUser(this.supabase);
+    if (!user) return { success: false, error: "Debes iniciar sesión." };
+    const person = (id: string) => (id === "me" ? user.id : id);
+
+    const { data, error } = await this.supabase.rpc("create_itemized_shared_expense", {
+      p_total: split.totalAmount,
+      p_currency: split.currency,
+      p_date: split.date,
+      p_merchant: split.merchant,
+      p_description: split.description,
+      p_payer_consumes: split.payerConsumes,
+      p_payer_amount: split.payerAmount,
+      p_category_id: split.categoryId,
+      p_payment_method_id: split.paymentMethodId,
+      p_participants: split.participants.map((item) => ({
+        user_id: person(item.userId),
+        amount: item.amount,
+      })),
+      p_items: detail.items.map((item) => ({
+        ...item,
+        claims: item.claims.map((claim) => ({ ...claim, user_id: person(claim.user_id) })),
+      })),
+      p_adjustments: detail.adjustments.map((adj) => ({
+        ...adj,
+        applies_to: adj.applies_to ? adj.applies_to.map(person) : null,
       })),
     });
 

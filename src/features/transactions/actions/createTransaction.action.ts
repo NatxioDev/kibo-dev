@@ -10,7 +10,9 @@ import type { ServiceResult } from "@/core/domain/ServiceResult";
 import type { TransactionFormValues } from "@/features/transactions/domain/models";
 import { resolveSplitDraft } from "@/features/splits/domain/resolveSplit";
 import type { SplitDraft } from "@/features/splits/domain/models";
-import { splitDraftSchema } from "@/features/splits/schemas/splitSchema";
+import { itemizedDraftSchema, splitDraftSchema } from "@/features/splits/schemas/splitSchema";
+import { buildItemizedPayload, type ItemizedDraft } from "@/features/splits/domain/itemizedPayload";
+import { toCents } from "@/features/splits/domain/splitAmount";
 import { transactionFormSchema } from "@/features/transactions/schemas/transactionSchema";
 
 function revalidateMoneyPaths() {
@@ -22,6 +24,7 @@ function revalidateMoneyPaths() {
 export async function createTransactionAction(
   values: TransactionFormValues,
   split: SplitDraft | null = null,
+  itemized: ItemizedDraft | null = null,
 ): Promise<ServiceResult<{ id: string | null }>> {
   const parsed = transactionFormSchema.safeParse(values);
   if (!parsed.success) {
@@ -40,6 +43,47 @@ export async function createTransactionAction(
     parsed.data.account_id,
   );
   if (accountError) return { success: false, error: accountError };
+
+  if (itemized && parsed.data.type === "EXPENSE") {
+    const draft = itemizedDraftSchema.safeParse(itemized);
+    if (!draft.success) {
+      return {
+        success: false,
+        error: draft.error.issues[0]?.message ?? "El reparto por productos no es válido.",
+      };
+    }
+
+    const built = buildItemizedPayload(draft.data);
+    if (!built.success) return built;
+    const payload = built.data;
+    if (toCents(payload.totalAmount) !== toCents(parsed.data.amount)) {
+      return { success: false, error: "El monto no coincide con el total del ticket." };
+    }
+
+    const result = await new CreateSharedExpense(splitRepository).executeItemized(
+      {
+        totalAmount: payload.totalAmount,
+        currency: parsed.data.currency,
+        date: parsed.data.date,
+        merchant: parsed.data.merchant,
+        description: parsed.data.description,
+        payerConsumes: payload.payerConsumes,
+        payerAmount: payload.payerAmount,
+        categoryId: parsed.data.category_id,
+        paymentMethodId: parsed.data.payment_method_id,
+        participants: payload.participants.map((item) => ({
+          userId: item.user_id,
+          amount: item.amount,
+        })),
+      },
+      { items: payload.items, adjustments: payload.adjustments },
+    );
+    if (!result.success) return result;
+
+    revalidateMoneyPaths();
+    await Promise.all(result.data.notificationIds.map(sendPush));
+    return { success: true, data: { id: result.data.transactionId } };
+  }
 
   if (split && parsed.data.type === "EXPENSE") {
     const draft = splitDraftSchema.safeParse(split);
