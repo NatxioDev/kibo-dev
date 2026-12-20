@@ -1,6 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ServiceResult } from "@/core/domain/ServiceResult";
-import type { AuthRepository } from "@/features/auth/domain/Auth.repository";
+import type {
+  AuthRepository,
+  EmailRequest,
+  PasswordCredentials,
+  SignUpOutcome,
+} from "@/features/auth/domain/Auth.repository";
 import type { PasskeyCredential } from "@/features/auth/domain/Passkey";
 import { mapAuthError } from "@/features/auth/infrastructure/supabase/mapAuthError";
 import type { AuthResult } from "@/types/auth";
@@ -47,6 +52,95 @@ export class SupabaseAuthRepository implements AuthRepository {
         success: false,
         error: "No pudimos iniciar sesión con Passkey. Inténtalo de nuevo.",
       };
+    }
+
+    return { success: true };
+  }
+
+  async signInWithPassword({
+    email,
+    password,
+    captchaToken,
+  }: PasswordCredentials): Promise<AuthResult> {
+    const { error } = await this.supabase.auth.signInWithPassword({
+      email,
+      password,
+      options: captchaToken ? { captchaToken } : undefined,
+    });
+
+    if (error) {
+      return { success: false, error: mapAuthError(error) };
+    }
+
+    return { success: true };
+  }
+
+  async signUpWithPassword({
+    email,
+    password,
+    captchaToken,
+    emailRedirectTo,
+  }: PasswordCredentials & { emailRedirectTo: string }): Promise<
+    ServiceResult<SignUpOutcome>
+  > {
+    const { data, error } = await this.supabase.auth.signUp({
+      email,
+      password,
+      options: { emailRedirectTo, ...(captchaToken ? { captchaToken } : {}) },
+    });
+
+    if (error) {
+      return { success: false, error: mapAuthError(error) };
+    }
+
+    // Si el mail ya existe, Supabase responde igual que con uno nuevo (sin
+    // sesión) para no revelar qué cuentas hay: también cae en "revisa tu mail".
+    return { success: true, data: { needsConfirmation: !data.session } };
+  }
+
+  async resendSignupEmail({
+    email,
+    redirectTo,
+    captchaToken,
+  }: EmailRequest): Promise<AuthResult> {
+    const { error } = await this.supabase.auth.resend({
+      type: "signup",
+      email,
+      options: {
+        emailRedirectTo: redirectTo,
+        ...(captchaToken ? { captchaToken } : {}),
+      },
+    });
+
+    if (error) {
+      return { success: false, error: mapAuthError(error) };
+    }
+
+    return { success: true };
+  }
+
+  async requestPasswordReset({
+    email,
+    redirectTo,
+    captchaToken,
+  }: EmailRequest): Promise<AuthResult> {
+    const { error } = await this.supabase.auth.resetPasswordForEmail(email, {
+      redirectTo,
+      ...(captchaToken ? { captchaToken } : {}),
+    });
+
+    if (error) {
+      return { success: false, error: mapAuthError(error) };
+    }
+
+    return { success: true };
+  }
+
+  async updatePassword(password: string): Promise<AuthResult> {
+    const { error } = await this.supabase.auth.updateUser({ password });
+
+    if (error) {
+      return { success: false, error: mapAuthError(error) };
     }
 
     return { success: true };
