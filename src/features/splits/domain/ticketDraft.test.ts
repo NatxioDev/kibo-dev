@@ -65,6 +65,19 @@ describe("toItemizedDraft", () => {
     ]);
   });
 
+  it("suma los cargos del ticket como ajuste proporcional", () => {
+    const draft = toItemizedDraft({
+      lines: [beers],
+      claims: {},
+      friendIds: ["ana"],
+      tip: { kind: "none" },
+      otherChargesCents: -500,
+    });
+    expect(draft.adjustments).toEqual([
+      { id: "charges", kind: "discount", mode: "fixed", value: 500, split: "proportional" },
+    ]);
+  });
+
   it("sin propina no agrega ajustes", () => {
     const draft = toItemizedDraft({ lines: [beers], claims: {}, friendIds: ["ana"], tip: { kind: "none" } });
     expect(draft.adjustments).toEqual([]);

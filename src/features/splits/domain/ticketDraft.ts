@@ -83,17 +83,35 @@ export function tipAdjustments(tip: TipChoice): ItemizedAdjustment[] {
   return [{ id: "tip", kind: "tip", mode: "fixed", value: tip.cents, split: tip.split }];
 }
 
+/**
+ * Cargos del ticket que no son propina (cubierto, IVA aparte, descuentos), en
+ * neto: positivo suma un cargo proporcional, negativo un descuento proporcional.
+ */
+export function otherChargesAdjustments(netCents: number): ItemizedAdjustment[] {
+  if (netCents > 0) {
+    return [{ id: "charges", kind: "other", mode: "fixed", value: netCents, split: "proportional" }];
+  }
+  if (netCents < 0) {
+    return [{ id: "charges", kind: "discount", mode: "fixed", value: -netCents, split: "proportional" }];
+  }
+  return [];
+}
+
 export function toItemizedDraft(input: {
   lines: TicketLineInput[];
   claims: ClaimMap;
   friendIds: string[];
   tip: TipChoice;
+  otherChargesCents?: number;
 }): ItemizedDraft {
   const people = [PAYER_ID, ...input.friendIds];
   return {
     payerId: PAYER_ID,
     participantIds: people,
     lines: ticketLines(input.lines, input.claims, people),
-    adjustments: tipAdjustments(input.tip),
+    adjustments: [
+      ...tipAdjustments(input.tip),
+      ...otherChargesAdjustments(input.otherChargesCents ?? 0),
+    ],
   };
 }
