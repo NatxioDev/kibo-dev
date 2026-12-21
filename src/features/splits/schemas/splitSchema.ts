@@ -26,3 +26,40 @@ export const shareIdSchema = z.object({
   shareId: z.string().uuid(),
   categoryId: z.string().uuid().optional(),
 });
+
+/** "me" es quien pagó; el servidor lo cambia por su id. */
+const personId = z.union([z.literal("me"), z.string().uuid()]);
+const cents = z.number().int().nonnegative();
+
+export const itemizedDraftSchema = z.object({
+  payerId: z.literal("me"),
+  participantIds: z.array(personId).min(2, "Elige al menos un amigo.").max(30),
+  lines: z
+    .array(
+      z.object({
+        id: z.string().min(1).max(64),
+        name: z.string().trim().min(1, "Cada producto necesita un nombre.").max(80),
+        quantity: z.number().positive().max(9999),
+        unitPriceCents: cents,
+        totalCents: cents.positive("Cada producto tiene que tener un precio mayor a 0."),
+        source: z.enum(["manual", "photo"]),
+        claims: z
+          .array(z.object({ participantId: personId, weight: z.number().int().positive().max(9999) }))
+          .max(30),
+      }),
+    )
+    .min(1, "Agrega al menos un producto.")
+    .max(100, "Un ticket admite hasta 100 productos."),
+  adjustments: z
+    .array(
+      z.object({
+        id: z.string().min(1).max(64),
+        kind: z.enum(["tip", "service", "cover", "discount", "tax", "other"]),
+        mode: z.enum(["percent", "fixed"]),
+        value: cents,
+        split: z.enum(["proportional", "equal", "per_person"]),
+        appliesTo: z.array(personId).max(30).optional(),
+      }),
+    )
+    .max(10),
+});
