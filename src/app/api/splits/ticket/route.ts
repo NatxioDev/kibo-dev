@@ -5,12 +5,7 @@ import {
   reconcileTicket,
   type ReconciledTicket,
 } from "@/features/splits/domain/ticketReading";
-import {
-  DEFAULT_TICKET_MODEL,
-  DEFAULT_TICKET_RETRY_MODEL,
-  gatewayToken,
-  readTicketImage,
-} from "@/features/splits/infrastructure/ai/readTicketImage";
+import { ticketReaders } from "@/features/splits/infrastructure/ai/ticketReaders";
 import { parseCaptureQuota } from "@/features/splits/domain/captureQuota";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -21,6 +16,13 @@ export const maxDuration = 60;
 
 /** ~3 MB de imagen en base64: la app la achica a 1600 px antes de subirla. */
 const MAX_DATA_URL_LENGTH = 4_000_000;
+
+/** Tiempo para todos los intentos, dentro del minuto de la ruta. */
+const READING_BUDGET_MS = 50_000;
+/** Lo más que esperamos a un solo modelo. */
+const MAX_ATTEMPT_MS = 30_000;
+/** Con menos que esto no vale la pena probar el siguiente. */
+const MIN_ATTEMPT_MS = 5_000;
 
 const requestSchema = z.object({
   requestId: z.string().uuid(),
@@ -61,8 +63,8 @@ export async function POST(request: Request) {
   const user = await getSessionUser(supabase);
   if (!user) return Response.json({ error: "Tu sesión expiró." }, { status: 401 });
 
-  const token = gatewayToken(request.headers);
-  if (!token) {
+  const readers = ticketReaders(request.headers);
+  if (readers.length === 0) {
     return Response.json(
       { error: "La lectura de fotos no está disponible ahora. Carga el ticket a mano." },
       { status: 503 },
@@ -96,13 +98,13 @@ export async function POST(request: Request) {
     }
   };
 
-  const primary = process.env.TICKET_READER_MODEL || DEFAULT_TICKET_MODEL;
-  const retry = process.env.TICKET_READER_RETRY_MODEL || DEFAULT_TICKET_RETRY_MODEL;
-
   let ticket: ReconciledTicket | null = null;
   let notReceipt = false;
-  for (const model of retry && retry !== primary ? [primary, retry] : [primary]) {
-    const read = await readTicketImage(parsed.data.image, model, token);
+  const deadline = Date.now() + READING_BUDGET_MS;
+  for (const reader of readers) {
+    const timeoutMs = Math.min(MAX_ATTEMPT_MS, deadline - Date.now());
+    if (timeoutMs < MIN_ATTEMPT_MS) break;
+    const read = await reader.read(parsed.data.image, { timeoutMs });
     if (!read.ok) continue;
     if (!read.reading.is_receipt) {
       notReceipt = true;
