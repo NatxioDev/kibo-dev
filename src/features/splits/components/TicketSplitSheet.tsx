@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
+import { KiboLoader } from "@/components/mascot/KiboLoader";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Button } from "@/components/ui/Button";
 import { Segmented } from "@/components/ui/Segmented";
@@ -21,16 +22,29 @@ import {
   type TicketLineInput,
   type TipChoice,
 } from "@/features/splits/domain/ticketDraft";
+import { getCaptureQuotaAction } from "@/features/splits/actions/split.action";
+import { quotaLabel, type CaptureQuota } from "@/features/splits/domain/captureQuota";
+import type { ReconciledTicket } from "@/features/splits/domain/ticketReading";
+import { prepareTicketPhoto } from "@/features/splits/components/prepareTicketPhoto";
 import { AmountInput } from "@/features/transactions/components/AmountInput";
 import { formatMoneyAmount } from "@/features/transactions/components/formatters";
 
-type Step = "items" | "people" | "assign" | "tip";
+type Step = "source" | "items" | "people" | "assign" | "tip";
 
 type LineForm = {
   id: string;
   name: string;
   quantity: string;
   unitPrice: string;
+  source: "manual" | "photo";
+  /** La foto no se leyó bien en esta línea; se apaga al editarla. */
+  doubtful?: boolean;
+};
+
+/** Lo que dijo el ticket leído de la foto, para avisar si no cuadra. */
+type ReadingInfo = {
+  printedTotalCents: number | null;
+  otherChargesCents: number;
 };
 
 export type TicketSplitState = {
@@ -38,6 +52,7 @@ export type TicketSplitState = {
   friendIds: string[];
   claims: ClaimMap;
   tip: TipChoice;
+  reading: ReadingInfo | null;
 };
 
 type TicketSplitSheetProps = {
@@ -53,8 +68,31 @@ type TicketSplitSheetProps = {
 let nextLineId = 0;
 function newLine(): LineForm {
   nextLineId += 1;
-  return { id: `l${Date.now().toString(36)}${nextLineId}`, name: "", quantity: "1", unitPrice: "" };
+  return {
+    id: `l${Date.now().toString(36)}${nextLineId}`,
+    name: "",
+    quantity: "1",
+    unitPrice: "",
+    source: "manual",
+  };
 }
+
+function linesFromTicket(ticket: ReconciledTicket): LineForm[] {
+  return ticket.lines.map((line) => ({
+    ...newLine(),
+    name: line.name,
+    quantity: String(line.quantity),
+    unitPrice: String(fromCents(line.unitPriceCents)),
+    source: "photo" as const,
+    doubtful: line.doubtful,
+  }));
+}
+
+type PhotoState =
+  | { kind: "idle" }
+  | { kind: "reading" }
+  | { kind: "error"; message: string }
+  | { kind: "quota"; quota: CaptureQuota | null };
 
 function parseQuantity(raw: string): number {
   const value = Number(raw.replace(",", "."));
@@ -68,13 +106,14 @@ function toInputs(lines: LineForm[]): TicketLineInput[] {
       name: line.name.trim(),
       quantity: parseQuantity(line.quantity),
       unitPriceCents: toCents(Number(line.unitPrice || 0)),
-      source: "manual" as const,
+      source: line.source,
     }))
     .filter((line) => line.name && line.quantity > 0 && lineTotalCents(line.quantity, line.unitPriceCents) > 0);
 }
 
 const STEPS: Step[] = ["items", "people", "assign", "tip"];
 const STEP_TITLES: Record<Step, string> = {
+  source: "Dividir por productos",
   items: "Productos del ticket",
   people: "¿Quiénes estaban?",
   assign: "¿Qué pidió cada uno?",
@@ -95,7 +134,7 @@ export function TicketSplitSheet({
   onDone,
 }: TicketSplitSheetProps) {
   const money = Currency.from(currency);
-  const [step, setStep] = useState<Step>("items");
+  const [step, setStep] = useState<Step>(initial ? "items" : "source");
   const [lines, setLines] = useState<LineForm[]>(() => initial?.lines ?? [newLine()]);
   const [friendIds, setFriendIds] = useState<string[]>(() => initial?.friendIds ?? []);
   const [claims, setClaims] = useState<ClaimMap>(() => initial?.claims ?? {});
@@ -106,6 +145,21 @@ export function TicketSplitSheet({
     initial?.tip.kind === "fixed" ? String(fromCents(initial.tip.cents)) : "",
   );
   const [person, setPerson] = useState<string>(PAYER_ID);
+  const [reading, setReading] = useState<ReadingInfo | null>(() => initial?.reading ?? null);
+  const [quota, setQuota] = useState<CaptureQuota | null>(null);
+  const [photo, setPhoto] = useState<PhotoState>({ kind: "idle" });
+  const cameraRef = useRef<HTMLInputElement>(null);
+  const galleryRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void getCaptureQuotaAction().then((result) => {
+      if (!cancelled && result.success) setQuota(result.data);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [query, setQuery] = useState("");
 
   const inputs = useMemo(() => toInputs(lines), [lines]);
@@ -114,7 +168,8 @@ export function TicketSplitSheet({
     0,
   );
   const people = [PAYER_ID, ...friendIds];
-  const draft = toItemizedDraft({ lines: inputs, claims, friendIds, tip });
+  const otherChargesCents = reading?.otherChargesCents ?? 0;
+  const draft = toItemizedDraft({ lines: inputs, claims, friendIds, tip, otherChargesCents });
   const result = friendIds.length > 0 && inputs.length > 0 ? computeItemizedSplit(draft) : null;
   const breakdown = result?.success ? result.data : null;
   const fmt = (cents: number) => formatMoneyAmount(fromCents(cents), currency);
@@ -140,7 +195,66 @@ export function TicketSplitSheet({
   );
 
   function updateLine(id: string, patch: Partial<LineForm>) {
-    setLines((prev) => prev.map((line) => (line.id === id ? { ...line, ...patch } : line)));
+    setLines((prev) =>
+      prev.map((line) => (line.id === id ? { ...line, ...patch, doubtful: false } : line)),
+    );
+  }
+
+  async function readPhoto(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setPhoto({ kind: "reading" });
+
+    let image: string;
+    try {
+      image = await prepareTicketPhoto(file);
+    } catch {
+      setPhoto({ kind: "error", message: "No pudimos abrir esa foto. Prueba con otra." });
+      return;
+    }
+
+    let response: Response;
+    try {
+      response = await fetch("/api/splits/ticket", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ requestId: crypto.randomUUID(), image }),
+      });
+    } catch {
+      setPhoto({ kind: "error", message: "Sin conexión. Esta foto no cuenta para tu límite." });
+      return;
+    }
+
+    const body = (await response.json().catch(() => null)) as
+      | { ticket?: ReconciledTicket; quota?: CaptureQuota | null; error?: string; code?: string }
+      | null;
+
+    if (response.status === 429) {
+      const next = body?.quota ?? quota;
+      if (next) setQuota(next);
+      setPhoto({ kind: "quota", quota: next ?? null });
+      return;
+    }
+    if (!response.ok || !body?.ticket) {
+      setPhoto({ kind: "error", message: body?.error ?? "No pudimos leer el ticket. Esta foto no cuenta para tu límite." });
+      return;
+    }
+
+    const ticket = body.ticket;
+    if (body.quota) setQuota(body.quota);
+    setLines(linesFromTicket(ticket));
+    setClaims({});
+    setReading({
+      printedTotalCents: ticket.printedTotalCents,
+      otherChargesCents: ticket.otherChargesCents,
+    });
+    if (ticket.tipCents > 0) {
+      setTip({ kind: "fixed", cents: ticket.tipCents, split: "proportional" });
+      setFixedTip(String(fromCents(ticket.tipCents)));
+    }
+    setPhoto({ kind: "idle" });
+    setStep("items");
   }
 
   function removeLine(id: string) {
@@ -187,19 +301,123 @@ export function TicketSplitSheet({
 
   function finish() {
     if (!breakdown) return;
-    const state: TicketSplitState = { lines, friendIds, claims, tip };
+    const state: TicketSplitState = { lines, friendIds, claims, tip, reading };
     onDone(draft, breakdown.totalCents, state);
   }
 
   const stepIndex = STEPS.indexOf(step);
-  const description = `Paso ${stepIndex + 1} de ${STEPS.length}`;
+  const description =
+    step === "source"
+      ? "Cada uno paga lo que consumió."
+      : `Paso ${stepIndex + 1} de ${STEPS.length}`;
+
+  const tipReadCents =
+    reading && tip.kind === "fixed" ? tip.cents : 0;
+  const ticketDifference =
+    reading?.printedTotalCents != null
+      ? reading.printedTotalCents - (subtotalCents + tipReadCents + otherChargesCents)
+      : 0;
 
   let body: ReactNode = null;
   let footer: ReactNode = null;
 
-  if (step === "items") {
+  if (step === "source") {
+    const noPhotos = quota?.weeklyLimit === 0;
+    const usedUp = quota != null && quota.weeklyLimit > 0 && quota.remaining === 0;
+    const photoDisabled = noPhotos || usedUp || photo.kind === "reading";
+    body =
+      photo.kind === "reading" ? (
+        <div className="flex flex-col items-center gap-3 py-10 text-center" aria-live="polite">
+          <KiboLoader variant="compact" size={48} label="Leyendo el ticket" />
+          <p className="font-display text-xl font-extrabold tracking-tight">Leyendo el ticket…</p>
+          <p className="text-sm text-pretty text-muted-foreground">
+            Suele tardar unos segundos. Si no se puede leer, esta foto no cuenta para tu límite.
+          </p>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-3 pb-2">
+          <input
+            ref={cameraRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            className="sr-only"
+            tabIndex={-1}
+            aria-hidden
+            onChange={readPhoto}
+          />
+          <input
+            ref={galleryRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            className="sr-only"
+            tabIndex={-1}
+            aria-hidden
+            onChange={readPhoto}
+          />
+          <SourceOption
+            title={noPhotos ? "Leer la foto del ticket" : "Sacar foto del ticket"}
+            subtitle={
+              noPhotos
+                ? "Todavía no está disponible para tu cuenta."
+                : "Leemos productos y precios por ti."
+            }
+            badge={quota && !noPhotos ? quotaLabel(quota) : null}
+            icon={<CameraIcon />}
+            primary
+            disabled={photoDisabled}
+            onClick={() => cameraRef.current?.click()}
+          />
+          {noPhotos ? null : (
+            <SourceOption
+              title="Elegir una foto"
+              subtitle="Si ya la tienes en la galería. Cuenta igual."
+              icon={<GalleryIcon />}
+              disabled={photoDisabled}
+              onClick={() => galleryRef.current?.click()}
+            />
+          )}
+          <SourceOption
+            title="Cargar productos a mano"
+            subtitle={noPhotos ? "Escribes cada producto y su precio." : "Sin foto. No usa tu límite."}
+            icon={<ListIcon />}
+            onClick={() => goTo("items")}
+          />
+          {usedUp || photo.kind === "quota" ? (
+            <p role="alert" className="rounded-2xl bg-surface-muted px-4 py-3 text-sm text-pretty">
+              Ya usaste tus fotos de esta semana. Se renuevan el lunes. Mientras tanto puedes cargar
+              los productos a mano.
+            </p>
+          ) : null}
+          {photo.kind === "error" ? (
+            <p role="alert" className="rounded-2xl bg-surface-muted px-4 py-3 text-sm text-pretty text-expense">
+              {photo.message}
+            </p>
+          ) : null}
+          {noPhotos ? null : (
+            <p className="text-center text-xs text-muted-foreground">
+              La foto no se guarda: solo la usamos para leer el ticket.
+            </p>
+          )}
+        </div>
+      );
+    footer = null;
+  } else if (step === "items") {
     body = (
       <div className="flex flex-col gap-3 pb-2">
+        {reading && ticketDifference !== 0 ? (
+          <p
+            role="status"
+            className="rounded-2xl border border-primary/40 bg-primary/15 px-4 py-3 text-sm text-pretty"
+          >
+            <span className="block font-semibold">
+              {ticketDifference > 0
+                ? `Faltan ${fmt(ticketDifference)} para el total del ticket`
+                : `Sobran ${fmt(-ticketDifference)} respecto del total del ticket`}
+            </span>
+            El ticket dice {fmt(reading.printedTotalCents ?? 0)}. Revisa las líneas marcadas.
+          </p>
+        ) : null}
         <ul className="flex flex-col gap-3">
           {lines.map((line, index) => {
             const quantity = parseQuantity(line.quantity);
@@ -207,7 +425,9 @@ export function TicketSplitSheet({
             return (
               <li
                 key={line.id}
-                className="glass flex flex-col gap-2 rounded-card border border-border bg-surface p-3 shadow-card"
+                className={`glass flex flex-col gap-2 rounded-card border p-3 shadow-card ${
+                  line.doubtful ? "border-primary/60 bg-primary/10" : "border-border bg-surface"
+                }`}
               >
                 <div className="flex items-center gap-2">
                   <input
@@ -253,6 +473,9 @@ export function TicketSplitSheet({
                     {total > 0 ? fmt(total) : "—"}
                   </span>
                 </div>
+                {line.doubtful ? (
+                  <p className="text-xs font-semibold">No se leyó bien. Revisa esta línea.</p>
+                ) : null}
               </li>
             );
           })}
@@ -522,7 +745,8 @@ export function TicketSplitSheet({
                 <span className="block truncate text-[0.9375rem] font-semibold">{nameOf(p.participantId)}</span>
                 <span className="block truncate text-xs tabular-nums text-muted-foreground">
                   {fmt(p.consumedCents)}
-                  {p.adjustmentsCents !== 0 ? ` + ${fmt(p.adjustmentsCents)} propina` : ""}
+                  {p.adjustmentsCents > 0 ? ` + ${fmt(p.adjustmentsCents)} propina y cargos` : ""}
+                  {p.adjustmentsCents < 0 ? ` − ${fmt(-p.adjustmentsCents)} descuento` : ""}
                 </span>
               </span>
               <span className="shrink-0 text-[0.9375rem] font-bold tabular-nums">{fmt(p.totalCents)}</span>
@@ -537,6 +761,8 @@ export function TicketSplitSheet({
           <span className="text-muted-foreground">
             Productos {fmt(subtotalCents)}
             {tipCents !== 0 ? ` + propina ${fmt(tipCents)}` : ""}
+            {otherChargesCents > 0 ? ` + cargos ${fmt(otherChargesCents)}` : ""}
+            {otherChargesCents < 0 ? ` − descuento ${fmt(-otherChargesCents)}` : ""}
           </span>
           <span className="font-semibold tabular-nums">{fmt(breakdown?.totalCents ?? subtotalCents)}</span>
         </p>
@@ -554,6 +780,78 @@ export function TicketSplitSheet({
     <BottomSheet open={open} title={STEP_TITLES[step]} description={description} onClose={onClose} footer={footer}>
       {body}
     </BottomSheet>
+  );
+}
+
+function SourceOption({
+  title,
+  subtitle,
+  badge = null,
+  icon,
+  primary = false,
+  disabled = false,
+  onClick,
+}: {
+  title: string;
+  subtitle: string;
+  badge?: string | null;
+  icon: ReactNode;
+  primary?: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className="glass flex min-h-16 w-full items-center gap-3 rounded-card border border-border bg-surface px-4 py-3 text-left shadow-card transition-colors hover:bg-surface-muted focus-visible:ring-2 focus-visible:ring-primary/50 disabled:opacity-60"
+    >
+      <span
+        aria-hidden
+        className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${
+          primary && !disabled ? "bg-foreground text-primary" : "bg-surface-muted text-foreground"
+        }`}
+      >
+        {icon}
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className="text-base font-semibold text-foreground">{title}</span>
+        <span className="text-sm text-pretty text-muted-foreground">{subtitle}</span>
+        {badge ? (
+          <span className="w-fit rounded-full bg-primary/20 px-2.5 py-0.5 text-xs font-semibold text-foreground">
+            {badge}
+          </span>
+        ) : null}
+      </span>
+    </button>
+  );
+}
+
+function CameraIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6" aria-hidden>
+      <path d="M4 8h3l2-3h6l2 3h3v11H4z" />
+      <circle cx="12" cy="13" r="3.5" />
+    </svg>
+  );
+}
+
+function GalleryIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6" aria-hidden>
+      <rect x="4" y="4" width="16" height="16" rx="3" />
+      <circle cx="9" cy="9" r="1.5" />
+      <path d="M20 15l-5-5-8 9" />
+    </svg>
+  );
+}
+
+function ListIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="h-6 w-6" aria-hidden>
+      <path d="M5 7h14M5 12h14M5 17h9" />
+    </svg>
   );
 }
 
