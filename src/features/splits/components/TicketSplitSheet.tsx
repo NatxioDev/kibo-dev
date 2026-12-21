@@ -12,7 +12,7 @@ import { ProfileAvatar } from "@/features/profile/components/ProfileAvatar";
 import type { ItemizedDraft } from "@/features/splits/domain/itemizedPayload";
 import { computeItemizedSplit, lineTotalCents } from "@/features/splits/domain/itemizedSplit";
 import { fromCents, toCents } from "@/features/splits/domain/splitAmount";
-import { shortName } from "@/features/splits/domain/splitCopy";
+import { alsoClaimedLabel, shortName } from "@/features/splits/domain/splitCopy";
 import {
   countsUnits,
   PAYER_ID,
@@ -602,23 +602,25 @@ export function TicketSplitSheet({
             );
           })}
         </div>
-        <h3 className="text-sm font-semibold">Lo de {person === PAYER_ID ? "ti" : nameOf(person)}</h3>
+        <h3 className="text-sm font-semibold">{person === PAYER_ID ? "Lo tuyo" : `Lo de ${nameOf(person)}`}</h3>
         <ul className="glass divide-y divide-track overflow-hidden rounded-card border border-border bg-surface shadow-card">
           {inputs.map((line) => {
             const owners = claims[line.id] ?? {};
             const mine = owners[person] ?? 0;
             const total = lineTotalCents(line.quantity, line.unitPriceCents);
-            const others = Object.entries(owners)
+            const otherIds = Object.entries(owners)
               .filter(([id, units]) => id !== person && units > 0)
-              .map(([id]) => nameOf(id));
+              .map(([id]) => id);
+            const others = otherIds.filter((id) => id !== PAYER_ID).map(nameOf);
+            const youToo = otherIds.includes(PAYER_ID);
             const claimed = unitsClaimed(owners);
             const hint =
               claimed === 0
                 ? "Entre todos"
                 : countsUnits(line.quantity)
                   ? `Quedan ${Math.max(line.quantity - claimed, 0)} de ${line.quantity}`
-                  : others.length > 0
-                    ? `También ${others.join(", ")}`
+                  : otherIds.length > 0
+                    ? alsoClaimedLabel(others, youToo)
                     : "Solo esta persona";
             return (
               <li key={line.id} className="flex min-h-14 items-center gap-3 px-4 py-2">

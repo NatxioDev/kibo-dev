@@ -35,11 +35,12 @@ export function ItemizedSplitRow({
       const friend = friends.find((item) => item.id === id);
       return friend ? friendName(friend) : "Alguien";
     });
-  const owedCents = result.success
-    ? result.data.participants
-        .filter((p) => p.participantId !== PAYER_ID)
-        .reduce((acc, p) => acc + p.totalCents, 0)
-    : 0;
+  const owed = result.success
+    ? result.data.participants.filter((p) => p.participantId !== PAYER_ID)
+    : [];
+  const owedCents = owed.reduce((acc, p) => acc + p.totalCents, 0);
+  // Igual que el botón de guardar: "te debe" si una sola persona debe algo.
+  const debtors = owed.filter((p) => p.totalCents > 0).length;
   const products = draft.lines.length;
 
   return (
@@ -65,7 +66,7 @@ export function ItemizedSplitRow({
             {splitPeopleLabel(names)} · por productos
           </span>
           <span className="mt-0.5 block truncate text-sm font-semibold text-income tabular-nums">
-            {products} {products === 1 ? "producto" : "productos"} · te deben{" "}
+            {products} {products === 1 ? "producto" : "productos"} · {debtors === 1 ? "te debe" : "te deben"}{" "}
             {formatMoneyAmount(fromCents(owedCents), currency)}
           </span>
         </span>

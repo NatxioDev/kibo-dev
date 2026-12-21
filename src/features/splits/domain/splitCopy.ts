@@ -26,3 +26,10 @@ export function splitSubmitLabel(friendCount: number, amountLabel: string): stri
     ? `Guardar · te debe ${amountLabel}`
     : `Guardar · te deben ${amountLabel}`;
 }
+
+/** "También Ana", "También Ana y Leo", "También tú", "También Ana y tú". */
+export function alsoClaimedLabel(names: string[], youToo: boolean): string {
+  const all = youToo ? [...names, "tú"] : names;
+  if (all.length <= 1) return `También ${all[0] ?? ""}`.trim();
+  return `También ${all.slice(0, -1).join(", ")} y ${all[all.length - 1]}`;
+}
