@@ -17,6 +17,14 @@ export type TicketReadError = "not_configured" | "model_failed" | "invalid_outpu
  * `x-vercel-oidc-token`; en local sirve AI_GATEWAY_API_KEY o VERCEL_OIDC_TOKEN.
  */
 export function gatewayToken(headers: Headers): string | null {
+  const source = process.env.AI_GATEWAY_API_KEY
+    ? "api_key"
+    : headers.get("x-vercel-oidc-token")
+      ? "oidc_header"
+      : process.env.VERCEL_OIDC_TOKEN
+        ? "oidc_env"
+        : "none";
+  console.info("[ticket-reader] token de AI Gateway:", source);
   return (
     process.env.AI_GATEWAY_API_KEY ||
     headers.get("x-vercel-oidc-token") ||
@@ -64,11 +72,17 @@ export async function readTicketImage(
       }),
       signal: AbortSignal.timeout(30_000),
     });
-  } catch {
+  } catch (error) {
+    console.error("[ticket-reader] fetch falló", model, error instanceof Error ? error.name : "unknown");
     return { ok: false, error: "model_failed" };
   }
 
-  if (!response.ok) return { ok: false, error: "model_failed" };
+  if (!response.ok) {
+    // Solo el estado y el mensaje de AI Gateway: nunca la foto ni el token.
+    const detail = await response.text().catch(() => "");
+    console.error("[ticket-reader] AI Gateway respondió", model, response.status, detail.slice(0, 500));
+    return { ok: false, error: "model_failed" };
+  }
 
   let content: unknown;
   try {
@@ -76,13 +90,20 @@ export async function readTicketImage(
       choices?: { message?: { content?: string | null } }[];
     };
     const text = json.choices?.[0]?.message?.content;
-    if (!text) return { ok: false, error: "invalid_output" };
+    if (!text) {
+      console.error("[ticket-reader] respuesta sin texto", model);
+      return { ok: false, error: "invalid_output" };
+    }
     content = JSON.parse(stripFences(text));
   } catch {
+    console.error("[ticket-reader] respuesta que no es JSON", model);
     return { ok: false, error: "invalid_output" };
   }
 
   const parsed = ticketReadingSchema.safeParse(content);
-  if (!parsed.success) return { ok: false, error: "invalid_output" };
+  if (!parsed.success) {
+    console.error("[ticket-reader] JSON fuera del esquema", model, parsed.error.issues.slice(0, 3));
+    return { ok: false, error: "invalid_output" };
+  }
   return { ok: true, reading: parsed.data };
 }
