@@ -1,3 +1,5 @@
+import { detectInAppBrowser } from "@/features/auth/domain/inAppBrowser";
+
 export type InstallPlatform = "ios" | "android" | "desktop";
 
 export function detectPlatform(): InstallPlatform {
@@ -16,5 +18,5 @@ export function isStandalone(): boolean {
 }
 
 export function isInAppBrowser(): boolean {
-  return /FBAN|FBAV|Instagram|Line\/|TikTok|Twitter|WhatsApp/i.test(navigator.userAgent);
+  return detectInAppBrowser(navigator.userAgent) !== null;
 }

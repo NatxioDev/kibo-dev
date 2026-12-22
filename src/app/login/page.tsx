@@ -1,8 +1,11 @@
+import { headers } from "next/headers";
 import Link from "next/link";
 import { Card } from "@/components/ui/Card";
+import { detectInAppBrowser } from "@/features/auth/domain/inAppBrowser";
 import { safeInternalPath } from "@/features/auth/domain/safeRedirect";
 import { EmailSignIn } from "@/features/auth/components/EmailSignIn";
 import { GoogleSignInButton } from "@/features/auth/components/GoogleSignInButton";
+import { InAppBrowserNotice } from "@/features/auth/components/InAppBrowserNotice";
 import { PasskeySignInButton } from "@/features/auth/components/PasskeySignInButton";
 import { OfflineDataCleaner } from "@/features/offline/components/OfflineDataCleaner";
 import { WelcomeScene } from "@/features/welcome/components/WelcomeScene";
@@ -22,6 +25,9 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const initialError = errorKey ? (ERROR_MESSAGES[errorKey] ?? null) : null;
   const emailError = errorKey ? (EMAIL_ERROR_MESSAGES[errorKey] ?? null) : null;
   const nextPath = safeInternalPath(typeof next === "string" ? next : null);
+  // Google y las passkeys no funcionan en el navegador de Instagram y apps
+  // parecidas; ahí pedimos abrir Kibo en Safari o Chrome.
+  const inAppBrowser = detectInAppBrowser((await headers()).get("user-agent"));
 
   return (
     <WelcomeScene
@@ -42,13 +48,17 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
     >
       <OfflineDataCleaner />
       <Card className="glass-lens flex flex-col gap-3 px-6 py-6">
-        <GoogleSignInButton initialError={initialError} next={nextPath} />
+        {inAppBrowser ? (
+          <InAppBrowserNotice browser={inAppBrowser} />
+        ) : (
+          <GoogleSignInButton initialError={initialError} next={nextPath} />
+        )}
         <div className="flex items-center gap-3 text-xs text-muted-foreground">
           <span className="h-px flex-1 bg-border" aria-hidden />
           o
           <span className="h-px flex-1 bg-border" aria-hidden />
         </div>
-        <PasskeySignInButton next={nextPath} />
+        {inAppBrowser ? null : <PasskeySignInButton next={nextPath} />}
         <EmailSignIn next={nextPath} initialError={emailError} />
       </Card>
     </WelcomeScene>
