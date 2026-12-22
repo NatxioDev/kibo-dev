@@ -31,7 +31,7 @@ export const RELEASES: Release[] = [
     new: [
       "Sin conexión ves tu último inicio guardado, así sabes cómo vas aunque no tengas señal.",
       "Registra un gasto o un ingreso sin conexión: queda guardado en tu celular y Kibo lo sube cuando vuelve la señal.",
-      "En el inicio, la tarjeta Por subir te muestra lo que falta subir, con opción de reintentar o descartar.",
+      "En el inicio, la tarjeta Por subir te muestra lo que falta subir, y si algo falla puedes reintentar o descartarlo.",
     ],
     improvements: [
       "El inicio abre más rápido y muestra tu última copia mientras se actualiza.",
