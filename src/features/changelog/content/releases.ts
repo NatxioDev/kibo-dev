@@ -25,6 +25,20 @@ export const RELEASES: Release[] = [
     ],
   },
   {
+    version: "0.20.0",
+    date: "2026-12-15",
+    title: "Kibo sin señal",
+    new: [
+      "Sin conexión ves tu último inicio guardado, así sabes cómo vas aunque no tengas señal.",
+      "Registra un gasto o un ingreso sin conexión: queda guardado en tu celular y Kibo lo sube cuando vuelve la señal.",
+      "En el inicio, la tarjeta Por subir te muestra lo que falta subir, y si algo falla puedes reintentar o descartarlo.",
+    ],
+    improvements: [
+      "El inicio abre más rápido y muestra tu última copia mientras se actualiza.",
+      "Kibo te avisa dentro de la app cuando te quedas sin conexión.",
+    ],
+  },
+  {
     version: "0.19.0",
     date: "2026-12-15",
     title: "Un inicio nuevo",
