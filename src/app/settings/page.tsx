@@ -10,7 +10,7 @@ import { UnseenDot } from "@/features/changelog/components/UnseenDot";
 import { GetCurrentProfile } from "@/features/profile/application/GetCurrentProfile.application";
 import { ProfileHeader } from "@/features/profile/components/ProfileHeader";
 import { ThemeToggle } from "@/features/theme/ThemeToggle";
-import { APP_NAME, APP_STAGE, APP_VERSION } from "@/lib/version";
+import { APP_NAME, APP_VERSION } from "@/lib/version";
 
 export default async function SettingsPage() {
   const { profileRepository } = await createServerDependencies();
@@ -105,7 +105,7 @@ export default async function SettingsPage() {
           href="/settings/novedades"
           className="mx-auto text-center text-xs text-muted-foreground tabular-nums transition-colors hover:text-foreground"
         >
-          {APP_NAME} {APP_STAGE} v{APP_VERSION}
+          {APP_NAME} v{APP_VERSION}
         </Link>
       </Reveal>
     </PageShell>
