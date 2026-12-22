@@ -1,3 +1,9 @@
+## [0.21.1](https://github.com/NatxioDev/kibo-dev/compare/v0.21.0...v0.21.1) (2026-12-22)
+
+### Bug Fixes
+
+* **ci:** confirmar con --yes el deploy de send-push ([3d2e15f](https://github.com/NatxioDev/kibo-dev/commit/3d2e15f9cd37dc05e1159c8061ddab7fbacd2373))
+
 ## [0.21.0](https://github.com/NatxioDev/kibo-dev/compare/v0.20.0...v0.21.0) (2026-12-22)
 
 ### Features
