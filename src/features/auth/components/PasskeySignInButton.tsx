@@ -39,12 +39,7 @@ export function PasskeySignInButton({ next }: { next?: string | null }) {
           className="w-full gap-3"
         >
           {loading ? null : <PasskeyIcon />}
-          <span className="inline-flex items-center gap-2">
-            {loading ? "Esperando Passkey…" : "Continuar con Passkey"}
-            <span className="text-[0.625rem] font-bold tracking-[0.12em] text-muted-foreground uppercase">
-              Beta
-            </span>
-          </span>
+          <span>{loading ? "Esperando Passkey…" : "Continuar con Passkey"}</span>
         </Button>
       </Pressable>
       <AuthErrorMessage message={error ?? null} />

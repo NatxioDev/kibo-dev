@@ -7,6 +7,18 @@ import type { Release } from "@/features/changelog/types";
  */
 export const RELEASES: Release[] = [
   {
+    version: "1.0.0",
+    date: "2026-12-22",
+    title: "Kibo 1.0",
+    new: [
+      "Kibo sale de la beta: esta es su primera versión oficial. Gracias por acompañarnos desde el comienzo.",
+    ],
+    improvements: [
+      "En Ajustes ves la versión de Kibo sin la etiqueta beta.",
+      "Entrar con Passkey ya no aparece marcado como beta.",
+    ],
+  },
+  {
     version: "0.21.0",
     date: "2026-12-22",
     title: "Divide por productos",
