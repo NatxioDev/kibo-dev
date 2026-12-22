@@ -1,3 +1,9 @@
+## [1.0.1](https://github.com/NatxioDev/kibo-dev/compare/v1.0.0...v1.0.1) (2026-12-22)
+
+### Bug Fixes
+
+* **auth:** ask to open Kibo in the browser inside in-app browsers ([07b8e9a](https://github.com/NatxioDev/kibo-dev/commit/07b8e9a27b43e8f42ce552186f8ba0e7165ca31c))
+
 ## [1.0.0](https://github.com/NatxioDev/kibo-dev/compare/v0.21.1...v1.0.0) (2026-12-22)
 
 ### ⚠ BREAKING CHANGES
