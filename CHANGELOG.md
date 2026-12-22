@@ -1,3 +1,22 @@
+## [0.21.0](https://github.com/NatxioDev/kibo-dev/compare/v0.20.0...v0.21.0) (2026-12-22)
+
+### Features
+
+* **auth:** registro e inicio de sesión con mail y contraseña ([44170f1](https://github.com/NatxioDev/kibo-dev/commit/44170f1278fa87801e1b6980e42f5c38a61f6186))
+* **notifications:** redesign notification center with filters and detail sheet ([3690507](https://github.com/NatxioDev/kibo-dev/commit/3690507aee024c01e598da41d6bd8b190ef65846))
+* **splits:** adaptadores para elegir proveedor y modelo de lectura de tickets ([03168f9](https://github.com/NatxioDev/kibo-dev/commit/03168f995b6ab9f307e207dfdb8eca9fbf130015))
+* **splits:** base del reparto por productos y límite semanal de fotos ([6c5e380](https://github.com/NatxioDev/kibo-dev/commit/6c5e380fc85d3f5a94fdd72c37be330184bbe936))
+* **splits:** dividir un gasto por productos a mano ([1a58a9d](https://github.com/NatxioDev/kibo-dev/commit/1a58a9d19f61fc97557273b615b0c15f41a5e873))
+* **splits:** leer la foto del ticket con límite semanal ([642683f](https://github.com/NatxioDev/kibo-dev/commit/642683ff1778a192cde32e9511ecb73264dfbcb8))
+
+### Bug Fixes
+
+* **auth:** enlaces de los mails vuelven al dominio donde se pidieron ([1636133](https://github.com/NatxioDev/kibo-dev/commit/1636133a26c82f49b7614bb0c6d6eb07c59454e2))
+* **auth:** textos de Passkey que no asumen que entras con Google ([652fedf](https://github.com/NatxioDev/kibo-dev/commit/652fedf5f1dfff1afabc32ed66ac616c7bafbd04))
+* **copy:** wording and agreement in the itemized split ([79814ca](https://github.com/NatxioDev/kibo-dev/commit/79814caa0349faa2eda4cd1b78ca83fa57790901))
+* **splits:** registrar por qué falla la lectura del ticket ([af0055a](https://github.com/NatxioDev/kibo-dev/commit/af0055a5b413191551cd2495f6a8e6bdd95893d9))
+* **splits:** tipo de la propina al cambiar cómo se reparte ([b4c3015](https://github.com/NatxioDev/kibo-dev/commit/b4c3015d2ddb788851c44292e1569f230a47f060))
+
 ## [0.20.0](https://github.com/NatxioDev/kibo-dev/compare/v0.19.0...v0.20.0) (2026-12-15)
 
 ### Features
