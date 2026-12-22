@@ -6,6 +6,7 @@ import { createServerDependencies } from "@/core/infrastructure/factories/create
 import { CountUnreadNotifications } from "@/features/notifications/application/CountUnreadNotifications.application";
 import { MarkAllNotificationsRead } from "@/features/notifications/application/MarkAllNotificationsRead.application";
 import { MarkNotificationsRead } from "@/features/notifications/application/MarkNotificationsRead.application";
+import type { SharedExpenseDetail } from "@/features/splits/domain/models";
 import type {
   NotificationPreferences,
   PushSubscriptionInput,
@@ -28,6 +29,7 @@ export async function countUnreadNotificationsAction(): Promise<
 /** Marca como leídas las notificaciones indicadas. */
 export async function markNotificationsReadAction(
   ids: string[],
+  options: { revalidate?: boolean } = {},
 ): Promise<ServiceResult<number>> {
   const parsed = markReadSchema.safeParse({ ids });
   if (!parsed.success) {
@@ -39,11 +41,29 @@ export async function markNotificationsReadAction(
     notificationRepository,
   ).execute(parsed.data.ids);
 
-  if (result.success) {
+  // Sin revalidar cuando el cliente ya muestra el cambio: refrescar la ruta en
+  // medio de una navegación puede cortarla.
+  if (result.success && options.revalidate !== false) {
     revalidatePath("/notifications");
   }
 
   return result;
+}
+
+/**
+ * Contexto del gasto compartido de una notificación, para el detalle.
+ * Solo lectura: no revalida rutas, así no interfiere con la navegación.
+ */
+export async function getNotificationExpenseAction(
+  expenseId: string,
+): Promise<ServiceResult<SharedExpenseDetail>> {
+  const parsed = z.string().uuid().safeParse(expenseId);
+  if (!parsed.success) {
+    return { success: false, error: "No encontramos ese cobro." };
+  }
+
+  const { splitRepository } = await createServerDependencies();
+  return splitRepository.shareDetail(parsed.data);
 }
 
 /** Marca como leídas todas las notificaciones del usuario. */
