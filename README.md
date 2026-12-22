@@ -13,7 +13,7 @@ Gestor personal de ingresos y gastos.
 
 ## Funcionalidades
 
-- Autenticación con Google (Supabase OAuth) y Passkeys (WebAuthn, beta), logout y sesión con cookies
+- Autenticación con Google (Supabase OAuth) y Passkeys (WebAuthn), logout y sesión con cookies
 - Perfil con `@username` único (elegido en onboarding y editable con límite de días), nombre visible editable y avatar de Google
 - Protección de rutas privadas y gate de onboarding (`proxy.ts`)
 - Amigos: buscar por `@username`, enviar/aceptar/rechazar solicitudes y eliminar amistades
@@ -94,7 +94,7 @@ Flujo Google: `/login` → Google → `/auth/callback` (canjea el código por la
 
 Un usuario antiguo de email que entre con Google usando el mismo correo (ya verificado) se vincula automáticamente a su cuenta y conserva sus datos.
 
-### Passkeys (WebAuthn, beta)
+### Passkeys (WebAuthn)
 
 Las Passkeys usan la API de `@supabase/supabase-js` (`signInWithPasskey`, `registerPasskey`, `auth.passkey.list|update|delete`). En versiones recientes esa API está **habilitada por defecto** (el flag `auth.experimental.passkey` quedó deprecado). La superficie de Supabase Auth para Passkeys puede cambiar; trátala como **beta**.
 
@@ -181,7 +181,7 @@ bun run release:local # bump manual local (solo si CI no aplica)
 
 ## Versionado
 
-- La versión vive en `package.json` y se muestra en `/settings` (`Kibo beta vX.Y.Z`). La etapa (`beta`) se define en `APP_STAGE` (`src/lib/version.ts`).
+- La versión vive en `package.json` y se muestra en `/settings` (`Kibo vX.Y.Z`). Kibo salió de la beta con la `1.0.0`.
 - Opcional: override con `NEXT_PUBLIC_APP_VERSION` en el entorno de deploy.
 - **Husky** exige Conventional Commits (`feat:`, `fix:`, `chore:`, …).
 
