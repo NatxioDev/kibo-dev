@@ -7,6 +7,24 @@ import type { Release } from "@/features/changelog/types";
  */
 export const RELEASES: Release[] = [
   {
+    version: "0.21.0",
+    date: "2026-12-22",
+    title: "Divide por productos",
+    new: [
+      "Divide un gasto por productos: cargas lo que pidió cada uno y Kibo calcula cuánto le toca a cada amigo, con la propina incluida.",
+      "Ahora puedes crear tu cuenta con tu mail y una contraseña, además de Google y Passkey.",
+      "Si olvidas tu contraseña, te enviamos un mail para crear una nueva.",
+      "Nueva pantalla de notificaciones: fíltralas por sin leer, cobros o pagos, y toca una para ver el detalle completo.",
+    ],
+    improvements: [
+      "Confirma o rechaza el pago de un amigo directo desde la notificación.",
+      "Cuando una notificación es de un gasto compartido, ves el total y cuánto te toca a ti.",
+    ],
+    fixes: [
+      "Tocar una notificación ya no te saca de la pantalla antes de tiempo: abre su detalle y la marca como leída.",
+    ],
+  },
+  {
     version: "0.19.0",
     date: "2026-12-15",
     title: "Un inicio nuevo",
