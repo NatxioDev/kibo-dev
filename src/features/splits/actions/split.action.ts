@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { parseCaptureQuota, type CaptureQuota } from "@/features/splits/domain/captureQuota";
+import { createClient } from "@/lib/supabase/server";
 import { createServerDependencies } from "@/core/infrastructure/factories/createServerDependencies";
 import { CountPendingFriendRequests } from "@/features/friends/application/CountPendingFriendRequests.application";
 import { sendPush } from "@/features/notifications/push/sendPush";
@@ -196,4 +198,13 @@ export async function voidSharedExpenseAction(
   const result = await new VoidSharedExpense(splitRepository).execute(parsed.data);
   if (result.success) revalidateMoneyPaths();
   return result;
+}
+
+/** Límite semanal de fotos del usuario (KIBO-119). */
+export async function getCaptureQuotaAction(): Promise<ServiceResult<CaptureQuota>> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("get_capture_quota");
+  const quota = error ? null : parseCaptureQuota(data);
+  if (!quota) return { success: false, error: "No pudimos ver cuántas fotos te quedan." };
+  return { success: true, data: quota };
 }

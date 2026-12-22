@@ -1,54 +1,66 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
-import { ListRow } from "@/components/ui/ListGroup";
-import { markNotificationsReadAction } from "@/features/notifications/actions/notification.action";
+import { NotificationIcon } from "@/features/notifications/components/NotificationIcon";
+import {
+  SettlementQuickActions,
+  type PendingSettlementView,
+} from "@/features/notifications/components/SettlementQuickActions";
 import type { Notification } from "@/features/notifications/domain/models/Notification";
-import { NOTIFICATIONS_CHANGED_EVENT } from "@/features/notifications/notificationEvents";
 
 type NotificationItemProps = {
   notification: Notification;
   /** Tiempo relativo calculado en el servidor para no deshidratar con otra marca. */
   timeLabel: string;
+  read: boolean;
+  /** Pago que todavía espera que el usuario lo confirme o rechace. */
+  pendingSettlement: PendingSettlementView | null;
+  onOpen: () => void;
 };
 
 export function NotificationItem({
   notification,
   timeLabel,
+  read,
+  pendingSettlement,
+  onOpen,
 }: NotificationItemProps) {
-  const router = useRouter();
-  const [, startTransition] = useTransition();
-  const [read, setRead] = useState(notification.read_at != null);
-
-  const open = () => {
-    if (!read) {
-      setRead(true);
-      startTransition(async () => {
-        await markNotificationsReadAction([notification.id]);
-        window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED_EVENT));
-        router.refresh();
-      });
-    }
-    router.push(notification.url);
-  };
-
   return (
-    <ListRow
-      title={notification.title}
-      subtitle={notification.body}
-      onClick={open}
-      muted={read}
-      trailing={
-        <span className="flex flex-col items-end gap-1">
-          <span className="text-xs whitespace-nowrap text-muted-foreground tabular-nums">
-            {timeLabel}
+    <li className="flex flex-col">
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-haspopup="dialog"
+        className="flex w-full items-start gap-3 px-4 pt-3.5 pb-3 text-left transition-colors hover:bg-surface-muted active:bg-surface-muted"
+      >
+        <NotificationIcon category={notification.category} unread={!read} />
+        <span className={`flex min-w-0 flex-1 flex-col gap-0.5 ${read ? "opacity-70" : ""}`}>
+          <span className="flex items-baseline justify-between gap-2">
+            <span
+              className={`line-clamp-2 text-[0.9375rem] text-foreground ${
+                read ? "font-medium" : "font-semibold"
+              }`}
+            >
+              {notification.title}
+            </span>
+            <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+              {timeLabel}
+            </span>
           </span>
-          {read ? null : (
-            <span aria-hidden className="h-2 w-2 rounded-full bg-primary" />
-          )}
+          <span className="line-clamp-2 text-sm leading-snug text-pretty text-muted-foreground">
+            {notification.body}
+          </span>
         </span>
-      }
-    />
+        {read ? null : (
+          <span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-primary">
+            <span className="sr-only">Sin leer</span>
+          </span>
+        )}
+      </button>
+      {pendingSettlement ? (
+        <div className="pr-4 pb-3.5 pl-[4.25rem]">
+          <SettlementQuickActions settlement={pendingSettlement} compact />
+        </div>
+      ) : null}
+    </li>
   );
 }

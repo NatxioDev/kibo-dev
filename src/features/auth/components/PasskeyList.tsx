@@ -88,7 +88,7 @@ export function PasskeyList() {
         <EmptyState
           icon="🔑"
           title="Sin Passkeys"
-          description="Registra una Passkey en este dispositivo para entrar sin Google la próxima vez."
+          description="Registra una Passkey en este dispositivo para entrar la próxima vez con tu huella o tu cara, sin escribir nada."
           action={
             <RegisterPasskeyButton
               onClick={registerPasskey}
@@ -100,7 +100,7 @@ export function PasskeyList() {
         <>
           <ListGroup
             title="Tus Passkeys"
-            footer="Google sigue disponible como método de recuperación."
+            footer="Si pierdes este dispositivo, puedes seguir entrando de la forma que usabas antes."
           >
             {passkeys.map((passkey, index) => {
               const label = passkeyLabel(passkey, index);

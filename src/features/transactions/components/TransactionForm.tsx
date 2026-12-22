@@ -16,7 +16,7 @@ import {
   textareaClassName,
 } from "@/components/ui/Field";
 import { Segmented } from "@/components/ui/Segmented";
-import { Currency } from "@/core/domain/value-objects";
+import { Currency, type CurrencyCode } from "@/core/domain/value-objects";
 import { accountIcon } from "@/features/accounts/components/accountIcon";
 import { AmountInput } from "@/features/transactions/components/AmountInput";
 import { CategoryPicker } from "@/features/transactions/components/CategoryPicker";
@@ -32,9 +32,17 @@ import {
 } from "@/features/transactions/schemas/transactionSchema";
 import type { FriendProfile } from "@/features/friends/domain/models/Friendship";
 import { SplitWithFriends } from "@/features/splits/components/SplitWithFriends";
+import {
+  TicketSplitSheet,
+  type TicketSplitState,
+} from "@/features/splits/components/TicketSplitSheet";
+import { ItemizedSplitRow } from "@/features/splits/components/ItemizedSplitRow";
 import type { ExpenseEditContext } from "@/features/splits/domain/models";
 import { fromCents } from "@/features/splits/domain/splitAmount";
 import { splitSubmitLabel } from "@/features/splits/domain/splitCopy";
+import type { ItemizedDraft } from "@/features/splits/domain/itemizedPayload";
+import { computeItemizedSplit } from "@/features/splits/domain/itemizedSplit";
+import { PAYER_ID } from "@/features/splits/domain/ticketDraft";
 import type { Transaction } from "@/features/transactions/types";
 
 type TransactionFormProps = {
@@ -59,6 +67,17 @@ const FIELD_ORDER = [
   "merchant",
   "description",
 ] as const;
+
+function itemizedSubmitLabel(draft: ItemizedDraft, currency: CurrencyCode): string {
+  const result = computeItemizedSplit(draft);
+  if (!result.success) return "Guardar gasto";
+  const owed = result.data.participants.filter((p) => p.participantId !== PAYER_ID);
+  const owedCents = owed.reduce((acc, p) => acc + p.totalCents, 0);
+  return splitSubmitLabel(
+    owed.filter((p) => p.totalCents > 0).length,
+    formatMoneyAmount(fromCents(owedCents), currency),
+  );
+}
 
 function yesterdayDateInputValue(): string {
   const d = new Date();
@@ -116,6 +135,8 @@ export function TransactionForm({
     showSplit,
     splitRequired,
     isDebt,
+    itemized,
+    setItemized,
   } = useTransactionFormWithActions({
     mode,
     transaction,
@@ -143,6 +164,9 @@ export function TransactionForm({
     ),
   );
   const [otherDate, setOtherDate] = useState(false);
+  const [ticketOpen, setTicketOpen] = useState(false);
+  const [ticketState, setTicketState] = useState<TicketSplitState | null>(null);
+  const canItemize = mode === "create" && !isDebt && friends.length > 0;
   const dateInputRef = useRef<HTMLInputElement>(null);
   const pendingFocus = useRef<Partial<Record<string, string>> | null>(null);
   const [focusToken, setFocusToken] = useState(0);
@@ -219,7 +243,9 @@ export function TransactionForm({
       ? "Guardar deuda"
       : mode !== "create"
         ? "Guardar cambios"
-        : splitting
+        : itemized && values.type === "EXPENSE"
+          ? itemizedSubmitLabel(itemized, values.currency)
+          : splitting
           ? splitSubmitLabel(
               split.friendIds.length,
               formatMoneyAmount(fromCents(splitPreview.owedCents), values.currency),
@@ -300,9 +326,33 @@ export function TransactionForm({
           </p>
         ) : null}
 
-        {showSplit ? (
+        {showSplit && itemized ? (
+          <div className="-mx-3 flex flex-col gap-1 border-t border-track pt-2">
+            <ItemizedSplitRow
+              draft={itemized}
+              friends={friends}
+              currency={values.currency}
+              disabled={loading}
+              onEdit={() => setTicketOpen(true)}
+              onRemove={() => {
+                setItemized(null);
+                setTicketState(null);
+              }}
+            />
+          </div>
+        ) : null}
+
+        {showSplit && !itemized ? (
           <div className="-mx-3 flex flex-col gap-1 border-t border-track pt-2">
             <SplitWithFriends
+              onItemized={
+                canItemize
+                  ? () => {
+                      updateSplit({ enabled: false });
+                      setTicketOpen(true);
+                    }
+                  : undefined
+              }
               enabled={split.enabled}
               onEnabledChange={(enabled) => updateSplit({ enabled })}
               required={splitRequired}
@@ -332,6 +382,21 @@ export function TransactionForm({
           </div>
         ) : null}
       </Card>
+
+      {ticketOpen ? (
+        <TicketSplitSheet
+          open
+          onClose={() => setTicketOpen(false)}
+          friends={friends}
+          currency={values.currency}
+          initial={ticketState}
+          onDone={(draft, totalCents, state) => {
+            setItemized(draft, totalCents);
+            setTicketState(state);
+            setTicketOpen(false);
+          }}
+        />
+      ) : null}
 
       {shareLock ? (
         <Alert>
