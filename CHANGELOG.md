@@ -1,3 +1,16 @@
+## [1.0.0](https://github.com/NatxioDev/kibo-dev/compare/v0.21.1...v1.0.0) (2026-12-22)
+
+### ⚠ BREAKING CHANGES
+
+* Kibo leaves beta. This is the first stable release, so
+semantic-release bumps 0.21.1 to 1.0.0. No API or data changes.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+### Features
+
+* release Kibo 1.0.0 out of beta ([5ca0687](https://github.com/NatxioDev/kibo-dev/commit/5ca0687090b221de8dee3eb7368bd40616303a41))
+
 ## [0.21.1](https://github.com/NatxioDev/kibo-dev/compare/v0.21.0...v0.21.1) (2026-12-22)
 
 ### Bug Fixes
