@@ -19,6 +19,7 @@ import {
   previewSplit,
   type SplitFormMode,
 } from "@/features/splits/domain/splitPreview";
+import { refreshMerchantCache } from "@/features/merchants/merchantCacheStore";
 import { readOfflineSnapshot } from "@/features/offline/offlineSnapshotStore";
 import {
   type OutboxItem,
@@ -528,6 +529,11 @@ export function useTransactionFormWithActions({
       if (!result.success) {
         setFormError(result.error);
         return;
+      }
+
+      // KIBO-64: la lista de comercios del teléfono se actualiza en segundo plano.
+      if (payload.type === "EXPENSE" && payload.merchant?.trim()) {
+        void refreshMerchantCache();
       }
 
       const createdId = mode === "create" ? result.data.id : null;

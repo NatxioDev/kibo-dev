@@ -312,6 +312,34 @@
         color: var(--expense);
         font-size: 0.85rem;
       }
+      /* Comercios frecuentes (KIBO-64), de la lista que guarda la app. */
+      .merchant-chips {
+        display: flex;
+        flex-direction: column;
+        gap: 0.35rem;
+      }
+      .merchant-chips[hidden] {
+        display: none;
+      }
+      .merchant-chips .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+      }
+      .merchant-chips button {
+        margin-top: 0;
+        min-height: 2.75rem;
+        padding: 0 1rem;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--foreground);
+        font-size: 0.9rem;
+      }
+      .merchant-chips button[aria-pressed="true"] {
+        border-color: transparent;
+        background: var(--primary);
+        color: var(--primary-foreground);
+      }
     </style>
   </head>
   <body>
@@ -364,6 +392,11 @@
             <label id="f-currency-label">Moneda<select id="f-currency" name="currency"><option value="BOB">Bolivianos (Bs)</option><option value="USD">Dólares ($)</option></select></label>
             <label>Categoría<select id="f-category" name="category"></select></label>
             <label>Comercio (opcional)<input id="f-merchant" name="merchant" maxlength="80" autocomplete="off" /></label>
+            <datalist id="f-merchant-list"></datalist>
+            <div class="merchant-chips" id="f-merchant-chips" hidden>
+              <span class="label">Frecuentes</span>
+              <div class="chips" role="group" aria-label="Comercios frecuentes"></div>
+            </div>
             <label>Fecha<input id="f-date" name="date" type="date" required /></label>
             <p id="form-error" role="alert"></p>
             <div class="form-actions">
@@ -398,6 +431,7 @@
         var DB_VERSION = 2;
         var STORE = "snapshot";
         var KEY = "current";
+        var MERCHANTS_KEY = "merchants";
         var OUTBOX = "outbox";
         var SYNC_TAG = "kibo-outbox";
         var MASK = "••••••";
@@ -642,15 +676,104 @@
             });
           }
 
+          var merchantInput = el("f-merchant");
+          var merchantList = el("f-merchant-list");
+          var merchantChips = el("f-merchant-chips");
+          var frequentMerchants = [];
+
+          function normalizeMerchant(value) {
+            return String(value || "")
+              .normalize("NFD")
+              .replace(/[\u0300-\u036f]/g, "")
+              .toLowerCase()
+              .replace(/\s+/g, " ")
+              .trim();
+          }
+
+          function addMerchantOption(name, seen) {
+            var key = normalizeMerchant(name);
+            if (!key || seen[key]) return;
+            seen[key] = true;
+            var option = document.createElement("option");
+            option.value = name;
+            merchantList.appendChild(option);
+          }
+
+          // Lista guardada por la app (misma forma que MerchantCache en
+          // src/features/merchants/domain/merchantCache.ts) más los comercios de
+          // lo que quedó por subir, para que el teclado los sugiera.
+          function loadMerchants() {
+            try {
+              var tx = db.transaction([STORE, OUTBOX], "readonly");
+              var cacheRead = tx.objectStore(STORE).get(MERCHANTS_KEY);
+              var pendingRead = tx.objectStore(OUTBOX).getAll();
+              tx.oncomplete = function () {
+                var cache = cacheRead.result;
+                var usable =
+                  cache && cache.version === 1 && cache.userId === snapshot.userId;
+                while (merchantList.firstChild) merchantList.removeChild(merchantList.firstChild);
+                var seen = {};
+                (pendingRead.result || []).forEach(function (item) {
+                  if (item.userId !== snapshot.userId || !item.values) return;
+                  if (item.values.type !== "EXPENSE") return;
+                  addMerchantOption(item.values.merchant, seen);
+                });
+                if (usable) {
+                  (cache.known || []).forEach(function (option) {
+                    if (option && typeof option.name === "string") addMerchantOption(option.name, seen);
+                  });
+                  frequentMerchants = (cache.frequent || []).filter(function (option) {
+                    return option && typeof option.name === "string" && option.name.trim();
+                  });
+                }
+                renderMerchantChips();
+              };
+            } catch (e) {
+              // Sin lista: el campo queda como siempre.
+            }
+          }
+
+          function renderMerchantChips() {
+            var expense = selectedType() === "EXPENSE";
+            if (expense) merchantInput.setAttribute("list", "f-merchant-list");
+            else merchantInput.removeAttribute("list");
+
+            var group = merchantChips.querySelector(".chips");
+            while (group.firstChild) group.removeChild(group.firstChild);
+            merchantChips.hidden = !expense || frequentMerchants.length === 0;
+            if (merchantChips.hidden) return;
+
+            var current = normalizeMerchant(merchantInput.value);
+            frequentMerchants.forEach(function (option) {
+              var chip = document.createElement("button");
+              chip.type = "button";
+              chip.textContent = option.name;
+              var selected = normalizeMerchant(option.name) === current;
+              chip.setAttribute("aria-pressed", selected ? "true" : "false");
+              chip.addEventListener("click", function () {
+                merchantInput.value = selected ? "" : option.name;
+                renderMerchantChips();
+              });
+              group.appendChild(chip);
+            });
+          }
+
+          merchantInput.addEventListener("input", renderMerchantChips);
+          loadMerchants();
+
           function reset() {
             form.reset();
             el("f-date").value = todayInLaPaz();
             el("form-error").textContent = "";
             fillCategories();
+            renderMerchantChips();
           }
 
           Array.prototype.forEach.call(form.querySelectorAll('input[name="type"]'), function (input) {
-            input.addEventListener("change", fillCategories);
+            input.addEventListener("change", function () {
+              fillCategories();
+              renderMerchantChips();
+            });
           });
 
           el("open-form").hidden = false;
@@ -737,6 +860,7 @@
                   (type === "INCOME" ? "Ingreso guardado" : "Gasto guardado") +
                   " en tu dispositivo. Se sube solo cuando vuelva la señal.";
                 renderPending(db, snapshot.userId);
+                loadMerchants();
               };
               tx.onerror = function () {
                 el("form-error").textContent = "No se pudo guardar en este dispositivo.";
