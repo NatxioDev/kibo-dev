@@ -1,19 +1,36 @@
 import { z } from "zod";
 import { CURRENCY_CODES } from "@/core/domain/value-objects";
+import { GUEST_ID_PATTERN, GUEST_NAME_MAX } from "@/features/splits/domain/guests";
 
 const amount = z.number().nonnegative("El monto no puede ser negativo.");
+
+/** Un amigo (uuid) o un invitado sin cuenta ("guest:..."). */
+const splitPersonId = z.union([z.string().uuid(), z.string().regex(GUEST_ID_PATTERN)]);
 
 export const splitDraftSchema = z.object({
   payerConsumes: z.boolean(),
   mode: z.enum(["equal", "custom"]),
-  friendIds: z.array(z.string().uuid()).min(1, "Elige al menos un amigo.").max(30),
+  friendIds: z.array(splitPersonId).min(1, "Elige al menos una persona.").max(30),
   payerAmount: amount,
   friendAmounts: z.array(
     z.object({
-      userId: z.string().uuid(),
+      userId: splitPersonId,
       amount,
     }),
   ),
+  guests: z
+    .array(
+      z.object({
+        id: z.string().regex(GUEST_ID_PATTERN),
+        name: z
+          .string()
+          .trim()
+          .min(1, "Cada invitado necesita un nombre.")
+          .max(GUEST_NAME_MAX, `El nombre de un invitado admite hasta ${GUEST_NAME_MAX} caracteres.`),
+      }),
+    )
+    .max(30)
+    .optional(),
 });
 
 export const settlementAmountSchema = z.object({

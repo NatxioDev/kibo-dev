@@ -120,6 +120,8 @@ export function TransactionForm({
     updateSplit,
     changeSplitMode,
     toggleFriend,
+    addGuests,
+    removeGuest,
     setFriendAmount,
     setFriendPercent,
     fieldErrors,
@@ -370,6 +372,9 @@ export function TransactionForm({
               friends={friends}
               selectedIds={split.friendIds}
               onToggleFriend={toggleFriend}
+              guests={split.guests}
+              onAddGuests={addGuests}
+              onRemoveGuest={removeGuest}
               payerAmount={split.payerAmount}
               onPayerAmount={(payerAmount) => updateSplit({ payerAmount })}
               friendAmounts={split.friendAmounts}
@@ -383,6 +388,7 @@ export function TransactionForm({
               currency={values.currency}
               disabled={loading}
               amountsLocked={amountLocked}
+              amountsLockedReason={bill?.amountsLockedReason ?? null}
               error={fieldErrors.split}
             />
           </div>

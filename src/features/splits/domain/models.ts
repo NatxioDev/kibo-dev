@@ -1,6 +1,7 @@
 import type { CurrencyCode } from "@/core/domain/value-objects";
 import type { FriendProfile } from "@/features/friends/domain/models/Friendship";
 import type { ServiceResult } from "@/core/domain/ServiceResult";
+import type { DraftGuest } from "@/features/splits/domain/guests";
 
 export type { ServiceResult };
 
@@ -14,6 +15,8 @@ export type SplitDraft = {
   friendIds: string[];
   payerAmount: number;
   friendAmounts: { userId: string; amount: number }[];
+  /** Invitados sin cuenta. Sus ids ("guest:...") van en friendIds y friendAmounts. */
+  guests?: DraftGuest[];
 };
 
 export type ResolvedSplit = {
@@ -27,11 +30,15 @@ export type ResolvedSplit = {
   categoryId: string | null;
   paymentMethodId: string | null;
   participants: { userId: string; amount: number }[];
+  /** Invitados sin cuenta (KIBO-182): su parte queda por cobrar. */
+  guests?: { name: string; amount: number }[];
 };
 
 export type SplitWriteResult = {
   expenseId: string;
   transactionId: string | null;
+  /** Cuántos invitados sin cuenta quedaron por cobrar. */
+  guestCount?: number;
   /** Notificaciones creadas para los deudores; se entregan por push después. */
   notificationIds: string[];
 };
@@ -67,7 +74,11 @@ export type ExpenseEditContext = {
   paymentMethodId: string | null;
   transactionId: string | null;
   amountsLocked: boolean;
+  /** Por qué no se puede cambiar el reparto, si no se puede. */
+  amountsLockedReason?: string | null;
   participants: { userId: string; amount: number }[];
+  /** Invitados sin cuenta del gasto. Con invitados el reparto queda fijo. */
+  guests?: { id: string; name: string; amount: number }[];
 };
 
 export type SharedExpenseDetail = {
