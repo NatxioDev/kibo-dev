@@ -1,3 +1,25 @@
+## [1.1.0](https://github.com/NatxioDev/kibo-dev/compare/v1.0.1...v1.1.0) (2026-12-23)
+
+### Features
+
+* **merchants:** add merchant signals and ranking for frequent merchants ([808798a](https://github.com/NatxioDev/kibo-dev/commit/808798a99299cb3d39ddbe6c1fc7a414e81cf90d))
+* **merchants:** return the session user with merchant suggestions ([79d9d66](https://github.com/NatxioDev/kibo-dev/commit/79d9d66f40862e47dba7c9063be85cbaeef728e8))
+* **splits:** add guests without a Kibo account to shared expenses ([f494140](https://github.com/NatxioDev/kibo-dev/commit/f494140dc78d9a565b06ba295046bb3147dd5452))
+* **splits:** add guests without an account to the itemized split ([e337801](https://github.com/NatxioDev/kibo-dev/commit/e337801d306cdfeb9887d07f7fa46a147d25decb))
+* **splits:** public guest link to pay or save the share in Kibo ([370ff98](https://github.com/NatxioDev/kibo-dev/commit/370ff986a8cbbb95e898bbd10efb19caa3057b7e))
+* **splits:** share a link so each person marks their own items ([efccaae](https://github.com/NatxioDev/kibo-dev/commit/efccaae274e9ed0619f564508d30145564414bc7))
+* **transactions:** suggest frequent merchants when adding an expense ([485611a](https://github.com/NatxioDev/kibo-dev/commit/485611ada8590ce60e81b19368fb05da476c9acb))
+
+### Bug Fixes
+
+* **ui:** avoid skeleton flash on fast page loads ([d3c22ac](https://github.com/NatxioDev/kibo-dev/commit/d3c22acc706263bf91b932564f1c824d7453fe2a))
+* **ui:** draw small loaders as a plain arc ([bfba386](https://github.com/NatxioDev/kibo-dev/commit/bfba3868f17e4fe67d4b573a809e75905914feb7))
+* **ui:** match loading skeletons to form and detail screens ([b84cbb5](https://github.com/NatxioDev/kibo-dev/commit/b84cbb51d840a1b9c2fba396285196aec299e020))
+
+### Performance Improvements
+
+* **ui:** show page content faster after the skeleton ([cbbe0c6](https://github.com/NatxioDev/kibo-dev/commit/cbbe0c62372a9a5b9c3ea3fc6c15a3215e7aaccc))
+
 ## [1.0.1](https://github.com/NatxioDev/kibo-dev/compare/v1.0.0...v1.0.1) (2026-12-22)
 
 ### Bug Fixes
