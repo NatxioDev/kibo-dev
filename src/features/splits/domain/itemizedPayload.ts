@@ -7,6 +7,7 @@ import {
   type ItemizedAdjustment,
   type ItemizedSplitResult,
 } from "./itemizedSplit";
+import type { DraftGuest } from "./guests";
 import { fromCents } from "./splitAmount";
 
 /** Una línea del ticket tal como la edita la persona. */
@@ -26,6 +27,10 @@ export type ItemizedDraft = {
   participantIds: string[];
   lines: TicketLine[];
   adjustments: ItemizedAdjustment[];
+  /** Invitados sin cuenta (KIBO-182). Sus ids ("guest:...") van en participantIds. */
+  guests?: DraftGuest[];
+  /** Link para que cada uno marque lo suyo (KIBO-183); se cierra al guardar. */
+  claimSessionId?: string;
 };
 
 /** Lo que recibe la función create_itemized_shared_expense, además de fecha, comercio, etc. */

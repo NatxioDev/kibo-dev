@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 const containerVariants: Variants = {
   hidden: {},
   show: (stagger: number) => ({
-    transition: { staggerChildren: stagger, delayChildren: 0.04 },
+    transition: { staggerChildren: stagger },
   }),
 };
 
@@ -16,7 +16,7 @@ type StaggerProps = {
   stagger?: number;
 };
 
-export function Stagger({ children, className, stagger = 0.07 }: StaggerProps) {
+export function Stagger({ children, className, stagger = 0.03 }: StaggerProps) {
   return (
     <motion.div
       className={className}

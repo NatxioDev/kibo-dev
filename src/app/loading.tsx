@@ -14,7 +14,7 @@ export default function DashboardLoading() {
       />
       <div
         data-home-skeleton=""
-        className="mx-auto flex w-full max-w-3xl flex-col gap-5"
+        className="skeleton-enter mx-auto flex w-full max-w-3xl flex-col gap-5"
       >
         <div className="flex flex-col gap-2">
           <div className="h-4 w-20 animate-pulse rounded bg-surface-muted" />

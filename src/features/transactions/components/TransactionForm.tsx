@@ -18,6 +18,8 @@ import {
 import { Segmented } from "@/components/ui/Segmented";
 import { Currency, type CurrencyCode } from "@/core/domain/value-objects";
 import { accountIcon } from "@/features/accounts/components/accountIcon";
+import { MerchantField } from "@/features/merchants/components/MerchantField";
+import { useMerchantSuggestions } from "@/features/merchants/hooks/useMerchantSuggestions";
 import { AmountInput } from "@/features/transactions/components/AmountInput";
 import { CategoryPicker } from "@/features/transactions/components/CategoryPicker";
 import {
@@ -118,6 +120,8 @@ export function TransactionForm({
     updateSplit,
     changeSplitMode,
     toggleFriend,
+    addGuests,
+    removeGuest,
     setFriendAmount,
     setFriendPercent,
     fieldErrors,
@@ -163,10 +167,15 @@ export function TransactionForm({
           },
     ),
   );
+  // KIBO-64: solo gastos en esta versión; se carga recién al abrir el bloque.
+  const merchantSuggestions = useMerchantSuggestions(
+    detailsOpen && values.type === "EXPENSE",
+  );
   const [otherDate, setOtherDate] = useState(false);
   const [ticketOpen, setTicketOpen] = useState(false);
   const [ticketState, setTicketState] = useState<TicketSplitState | null>(null);
-  const canItemize = mode === "create" && !isDebt && friends.length > 0;
+  // Con invitados sin cuenta (KIBO-182) se puede dividir por productos sin amigos.
+  const canItemize = mode === "create" && !isDebt;
   const dateInputRef = useRef<HTMLInputElement>(null);
   const pendingFocus = useRef<Partial<Record<string, string>> | null>(null);
   const [focusToken, setFocusToken] = useState(0);
@@ -364,6 +373,9 @@ export function TransactionForm({
               friends={friends}
               selectedIds={split.friendIds}
               onToggleFriend={toggleFriend}
+              guests={split.guests}
+              onAddGuests={addGuests}
+              onRemoveGuest={removeGuest}
               payerAmount={split.payerAmount}
               onPayerAmount={(payerAmount) => updateSplit({ payerAmount })}
               friendAmounts={split.friendAmounts}
@@ -377,6 +389,7 @@ export function TransactionForm({
               currency={values.currency}
               disabled={loading}
               amountsLocked={amountLocked}
+              amountsLockedReason={bill?.amountsLockedReason ?? null}
               error={fieldErrors.split}
             />
           </div>
@@ -587,19 +600,34 @@ export function TransactionForm({
             htmlFor="merchant"
             error={fieldErrors.merchant}
           >
-            <input
-              id="merchant"
-              name="merchant"
-              type="text"
-              autoComplete="off"
-              maxLength={MERCHANT_MAX_LENGTH}
-              value={values.merchant}
-              disabled={loading}
-              onChange={(event) => updateField("merchant", event.target.value)}
-              {...errorProps("merchant", fieldErrors.merchant)}
-              className={inputClassName}
-              placeholder="Ej. Supermercado Hipermaxi…"
-            />
+            {values.type === "EXPENSE" ? (
+              <MerchantField
+                id="merchant"
+                value={values.merchant}
+                onChange={(merchant) => updateField("merchant", merchant)}
+                frequent={merchantSuggestions.frequent}
+                known={merchantSuggestions.known}
+                disabled={loading}
+                maxLength={MERCHANT_MAX_LENGTH}
+                placeholder="Ej. Supermercado Hipermaxi…"
+                invalid={Boolean(fieldErrors.merchant)}
+                describedBy={fieldErrors.merchant ? "merchant-error" : undefined}
+              />
+            ) : (
+              <input
+                id="merchant"
+                name="merchant"
+                type="text"
+                autoComplete="off"
+                maxLength={MERCHANT_MAX_LENGTH}
+                value={values.merchant}
+                disabled={loading}
+                onChange={(event) => updateField("merchant", event.target.value)}
+                {...errorProps("merchant", fieldErrors.merchant)}
+                className={inputClassName}
+                placeholder="Ej. Supermercado Hipermaxi…"
+              />
+            )}
           </Field>
 
           <Field

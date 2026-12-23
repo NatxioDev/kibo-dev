@@ -3,7 +3,7 @@ export default function ReportesLoading() {
     <main
       aria-busy="true"
       aria-label="Cargando reportes…"
-      className="flex min-h-full flex-1 flex-col px-4 pt-6 pb-16 sm:pt-10"
+      className="skeleton-enter flex min-h-full flex-1 flex-col px-4 pt-6 pb-16 sm:pt-10"
     >
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
         <div className="flex items-center justify-between">

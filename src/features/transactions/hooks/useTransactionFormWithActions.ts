@@ -8,6 +8,11 @@ import type { ExpenseEditContext, SplitDraft } from "@/features/splits/domain/mo
 import type { ItemizedDraft } from "@/features/splits/domain/itemizedPayload";
 import { resolveSplitDraft } from "@/features/splits/domain/resolveSplit";
 import {
+  guestIdFor,
+  normalizeGuestName,
+  type DraftGuest,
+} from "@/features/splits/domain/guests";
+import {
   equalPercents,
   fromCents,
   splitEqual,
@@ -19,6 +24,7 @@ import {
   previewSplit,
   type SplitFormMode,
 } from "@/features/splits/domain/splitPreview";
+import { refreshMerchantCache } from "@/features/merchants/merchantCacheStore";
 import { readOfflineSnapshot } from "@/features/offline/offlineSnapshotStore";
 import {
   type OutboxItem,
@@ -64,7 +70,10 @@ type SplitState = {
   enabled: boolean;
   payerConsumes: boolean;
   mode: SplitFormMode;
+  /** Amigos e invitados sin cuenta ("guest:..."), en el orden en que se sumaron. */
   friendIds: string[];
+  /** Nombres de los invitados sin cuenta (KIBO-182). */
+  guests: DraftGuest[];
   payerAmount: string;
   friendAmounts: Record<string, string>;
   /** Solo en Porcentaje; se pasan a montos al guardar. */
@@ -159,6 +168,7 @@ function toSplitState(
       payerConsumes: !debt,
       mode: "equal",
       friendIds,
+      guests: [],
       payerAmount: "",
       friendAmounts: {},
       payerPercent: "",
@@ -166,12 +176,19 @@ function toSplitState(
     };
   }
 
-  const friendIds = bill.participants.map((item) => item.userId);
+  const people = [
+    ...bill.participants,
+    ...(bill.guests ?? []).map((guest) => ({
+      userId: guestIdFor(guest.id),
+      amount: guest.amount,
+    })),
+  ];
+  const friendIds = people.map((item) => item.userId);
   let mode: SplitFormMode = "custom";
   if (friendIds.length > 0) {
     const equal = splitEqual(bill.totalAmount, friendIds.length, bill.payerConsumes);
     const samePayer = toCents(fromCents(equal.payerCents)) === toCents(bill.payerAmount);
-    const sameFriends = bill.participants.every(
+    const sameFriends = people.every(
       (item, index) => toCents(item.amount) === (equal.friendCents[index] ?? -1),
     );
     if (samePayer && sameFriends) mode = "equal";
@@ -182,9 +199,13 @@ function toSplitState(
     payerConsumes: bill.payerConsumes,
     mode,
     friendIds,
+    guests: (bill.guests ?? []).map((guest) => ({
+      id: guestIdFor(guest.id),
+      name: guest.name,
+    })),
     payerAmount: String(bill.payerAmount),
     friendAmounts: Object.fromEntries(
-      bill.participants.map((item) => [item.userId, String(item.amount)]),
+      people.map((item) => [item.userId, String(item.amount)]),
     ),
     payerPercent: "",
     friendPercents: {},
@@ -373,6 +394,49 @@ export function useTransactionFormWithActions({
     setFieldErrors((prev) => ({ ...prev, split: undefined }));
   }
 
+  /** Suma invitados sin cuenta por nombre. El reparto admite hasta 30 personas. */
+  function addGuests(names: string[]) {
+    setSplit((prev) => {
+      const taken = new Set(prev.guests.map((guest) => guest.name.toLowerCase()));
+      const room = Math.max(0, 30 - prev.friendIds.length);
+      const added: DraftGuest[] = [];
+      for (const raw of names) {
+        const name = normalizeGuestName(raw);
+        if (!name || taken.has(name.toLowerCase())) continue;
+        if (added.length >= room) break;
+        taken.add(name.toLowerCase());
+        added.push({ id: guestIdFor(crypto.randomUUID().slice(0, 8)), name });
+      }
+      if (added.length === 0) return prev;
+      const friendIds = [...prev.friendIds, ...added.map((guest) => guest.id)];
+      const next = { ...prev, enabled: true, guests: [...prev.guests, ...added], friendIds };
+      if (prev.mode === "percent") {
+        return { ...next, ...equalPercentState(prev.payerConsumes, friendIds) };
+      }
+      return next;
+    });
+    setFieldErrors((prev) => ({ ...prev, split: undefined }));
+  }
+
+  function removeGuest(id: string) {
+    setSplit((prev) => {
+      const friendIds = prev.friendIds.filter((item) => item !== id);
+      const friendAmounts = { ...prev.friendAmounts };
+      delete friendAmounts[id];
+      const next = {
+        ...prev,
+        guests: prev.guests.filter((guest) => guest.id !== id),
+        friendIds,
+        friendAmounts,
+      };
+      if (prev.mode === "percent") {
+        return { ...next, ...equalPercentState(prev.payerConsumes, friendIds) };
+      }
+      return next;
+    });
+    setFieldErrors((prev) => ({ ...prev, split: undefined }));
+  }
+
   function setFriendPercent(id: string, percent: string) {
     setSplit((prev) => ({
       ...prev,
@@ -468,6 +532,7 @@ export function useTransactionFormWithActions({
           friendIds: split.friendIds,
           payerAmount: amounts.payerAmount,
           friendAmounts: amounts.friendAmounts,
+          guests: split.guests,
         };
       } else {
         draft = {
@@ -479,6 +544,7 @@ export function useTransactionFormWithActions({
             userId,
             amount: Number(split.friendAmounts[userId] || 0),
           })),
+          guests: split.guests,
         };
       }
       const resolved = resolveSplitDraft({
@@ -530,6 +596,11 @@ export function useTransactionFormWithActions({
         return;
       }
 
+      // KIBO-64: la lista de comercios del teléfono se actualiza en segundo plano.
+      if (payload.type === "EXPENSE" && payload.merchant?.trim()) {
+        void refreshMerchantCache();
+      }
+
       const createdId = mode === "create" ? result.data.id : null;
       const savedMessage =
         mode !== "create"
@@ -553,7 +624,11 @@ export function useTransactionFormWithActions({
         showToast(savedMessage);
       }
 
-      if (result.data.id && !isDebt) {
+      const guestExpenseId =
+        "guestExpenseId" in result.data ? result.data.guestExpenseId : undefined;
+      if (guestExpenseId) {
+        router.push(`/friends/expenses/${guestExpenseId}`);
+      } else if (result.data.id && !isDebt) {
         router.push(mode === "create" ? "/" : `/transactions/${result.data.id}`);
       } else {
         router.push("/friends");
@@ -572,6 +647,8 @@ export function useTransactionFormWithActions({
     updateSplit,
     changeSplitMode,
     toggleFriend,
+    addGuests,
+    removeGuest,
     setFriendAmount,
     setFriendPercent,
     friends,

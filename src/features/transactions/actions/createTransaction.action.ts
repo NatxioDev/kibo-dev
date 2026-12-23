@@ -14,6 +14,8 @@ import { itemizedDraftSchema, splitDraftSchema } from "@/features/splits/schemas
 import { buildItemizedPayload, type ItemizedDraft } from "@/features/splits/domain/itemizedPayload";
 import { toCents } from "@/features/splits/domain/splitAmount";
 import { transactionFormSchema } from "@/features/transactions/schemas/transactionSchema";
+import { SupabaseClaimSessionRepository } from "@/features/splits/infrastructure/supabase/SupabaseClaimSession.repository";
+import { createClient } from "@/lib/supabase/server";
 
 function revalidateMoneyPaths() {
   revalidatePath("/");
@@ -25,7 +27,7 @@ export async function createTransactionAction(
   values: TransactionFormValues,
   split: SplitDraft | null = null,
   itemized: ItemizedDraft | null = null,
-): Promise<ServiceResult<{ id: string | null }>> {
+): Promise<ServiceResult<{ id: string | null; guestExpenseId?: string }>> {
   const parsed = transactionFormSchema.safeParse(values);
   if (!parsed.success) {
     return {
@@ -76,13 +78,26 @@ export async function createTransactionAction(
           amount: item.amount,
         })),
       },
-      { items: payload.items, adjustments: payload.adjustments },
+      { items: payload.items, adjustments: payload.adjustments, guests: draft.data.guests ?? [] },
     );
     if (!result.success) return result;
 
+    // KIBO-183: el link para marcar se cierra al guardar el gasto.
+    if (draft.data.claimSessionId) {
+      await new SupabaseClaimSessionRepository(await createClient()).close(
+        draft.data.claimSessionId,
+      );
+    }
+
     revalidateMoneyPaths();
     await Promise.all(result.data.notificationIds.map(sendPush));
-    return { success: true, data: { id: result.data.transactionId } };
+    return {
+      success: true,
+      data: {
+        id: result.data.transactionId,
+        ...(result.data.guestCount ? { guestExpenseId: result.data.expenseId } : {}),
+      },
+    };
   }
 
   if (split && parsed.data.type === "EXPENSE") {
@@ -111,7 +126,14 @@ export async function createTransactionAction(
 
     revalidateMoneyPaths();
     await Promise.all(result.data.notificationIds.map(sendPush));
-    return { success: true, data: { id: result.data.transactionId } };
+    return {
+      success: true,
+      data: {
+        id: result.data.transactionId,
+        // Con invitados, quien pagó sigue al gasto para mandarles su link.
+        ...(result.data.guestCount ? { guestExpenseId: result.data.expenseId } : {}),
+      },
+    };
   }
 
   const result = await new CreateTransaction(transactionRepository).execute(parsed.data);

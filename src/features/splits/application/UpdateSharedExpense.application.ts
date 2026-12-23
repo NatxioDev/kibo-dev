@@ -66,7 +66,9 @@ export class UpdateSharedExpense {
     if (current.data.amountsLocked) {
       return {
         success: false,
-        error: "Ya hay un pago confirmado con esta persona. No puedes cambiar el monto.",
+        error:
+          current.data.amountsLockedReason ??
+          "Ya hay un pago confirmado con esta persona. No puedes cambiar el monto.",
       };
     }
 

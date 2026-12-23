@@ -10,6 +10,12 @@ import { friendName } from "@/features/friends/components/FriendRow";
 import type { FriendProfile } from "@/features/friends/domain/models/Friendship";
 import { ProfileAvatar } from "@/features/profile/components/ProfileAvatar";
 import type { ItemizedDraft } from "@/features/splits/domain/itemizedPayload";
+import {
+  guestIdFor,
+  isGuestId,
+  parseGuestNames,
+  type DraftGuest,
+} from "@/features/splits/domain/guests";
 import { computeItemizedSplit, lineTotalCents } from "@/features/splits/domain/itemizedSplit";
 import { fromCents, toCents } from "@/features/splits/domain/splitAmount";
 import { alsoClaimedLabel, shortName } from "@/features/splits/domain/splitCopy";
@@ -23,6 +29,16 @@ import {
   type TipChoice,
 } from "@/features/splits/domain/ticketDraft";
 import { getCaptureQuotaAction } from "@/features/splits/actions/split.action";
+import {
+  getPayerClaimSessionAction,
+  openClaimSessionAction,
+} from "@/features/splits/actions/claimSession.action";
+import {
+  markedCount,
+  marksToClaims,
+  type PayerClaimSession,
+} from "@/features/splits/domain/claimSession";
+import { showToast } from "@/components/ui/Toast";
 import { quotaLabel, type CaptureQuota } from "@/features/splits/domain/captureQuota";
 import type { ReconciledTicket } from "@/features/splits/domain/ticketReading";
 import { prepareTicketPhoto } from "@/features/splits/components/prepareTicketPhoto";
@@ -49,7 +65,11 @@ type ReadingInfo = {
 
 export type TicketSplitState = {
   lines: LineForm[];
+  /** Amigos e invitados sin cuenta ("guest:..."), en el orden en que se sumaron. */
   friendIds: string[];
+  guests?: DraftGuest[];
+  /** Link para que cada uno marque lo suyo (KIBO-183). */
+  claimLink?: { id: string; token: string; signature: string } | null;
   claims: ClaimMap;
   tip: TipChoice;
   reading: ReadingInfo | null;
@@ -137,6 +157,14 @@ export function TicketSplitSheet({
   const [step, setStep] = useState<Step>(initial ? "items" : "source");
   const [lines, setLines] = useState<LineForm[]>(() => initial?.lines ?? [newLine()]);
   const [friendIds, setFriendIds] = useState<string[]>(() => initial?.friendIds ?? []);
+  const [guests, setGuests] = useState<DraftGuest[]>(() => initial?.guests ?? []);
+  const [guestName, setGuestName] = useState("");
+  const [claimLink, setClaimLink] = useState<TicketSplitState["claimLink"]>(
+    () => initial?.claimLink ?? null,
+  );
+  const [linkOpen, setLinkOpen] = useState(false);
+  const [linkView, setLinkView] = useState<PayerClaimSession | null>(null);
+  const [linkBusy, setLinkBusy] = useState(false);
   const [claims, setClaims] = useState<ClaimMap>(() => initial?.claims ?? {});
   const [tip, setTip] = useState<TipChoice>(
     () => initial?.tip ?? { kind: "percent", basisPoints: 1000, split: "proportional" },
@@ -175,13 +203,18 @@ export function TicketSplitSheet({
   const fmt = (cents: number) => formatMoneyAmount(fromCents(cents), currency);
 
   const friendById = new Map(friends.map((friend) => [friend.id, friend]));
+  const guestById = new Map(guests.map((guest) => [guest.id, guest]));
   const nameOf = (id: string) => {
     if (id === PAYER_ID) return "Tú";
+    const guest = guestById.get(id);
+    if (guest) return shortName(guest.name);
     const friend = friendById.get(id);
     return friend ? shortName(friendName(friend)) : "Alguien";
   };
   const avatarOf = (id: string, size: number) => {
     if (id === PAYER_ID) return <YouAvatar size={size} />;
+    const guest = guestById.get(id);
+    if (guest) return <ProfileAvatar avatarUrl={null} name={guest.name} size={size} />;
     const friend = friendById.get(id);
     return friend ? (
       <ProfileAvatar avatarUrl={friend.avatar_url} name={friendName(friend)} size={size} />
@@ -277,9 +310,27 @@ export function TicketSplitSheet({
       }
       setClaims(next);
       if (person === id) setPerson(PAYER_ID);
+      if (isGuestId(id)) setGuests(guests.filter((guest) => guest.id !== id));
       return;
     }
     if (friendIds.length < 29) setFriendIds([...friendIds, id]);
+  }
+
+  /** Invitados sin cuenta por nombre (KIBO-182); uno o una lista pegada. */
+  function addGuests(text: string) {
+    const room = Math.max(0, 29 - friendIds.length);
+    const names = parseGuestNames(
+      text,
+      guests.map((guest) => guest.name),
+    ).slice(0, room);
+    setGuestName("");
+    if (names.length === 0) return;
+    const added = names.map((name) => ({
+      id: guestIdFor(crypto.randomUUID().slice(0, 8)),
+      name,
+    }));
+    setGuests([...guests, ...added]);
+    setFriendIds([...friendIds, ...added.map((guest) => guest.id)]);
   }
 
   function setUnits(lineId: string, who: string, units: number) {
@@ -297,12 +348,107 @@ export function TicketSplitSheet({
 
   function goTo(next: Step) {
     setStep(next);
+    setLinkOpen(false);
+  }
+
+  // Firma de productos y personas: si cambian, el link viejo ya no sirve.
+  const claimSignature = JSON.stringify([
+    inputs.map((line) => [line.id, line.name, line.quantity, line.unitPriceCents]),
+    friendIds.map((id) => [id, nameOf(id)]),
+  ]);
+
+  async function openClaimLink() {
+    setLinkOpen(true);
+    if (claimLink && claimLink.signature === claimSignature) return;
+    setLinkBusy(true);
+    const result = await openClaimSessionAction({
+      currency,
+      merchant: null,
+      people: friendIds.map((id) => ({
+        key: id,
+        name: isGuestId(id) ? (guestById.get(id)?.name ?? "Invitado") : nameOf(id),
+      })),
+      items: inputs.map((line) => ({
+        key: line.id,
+        name: line.name,
+        quantity: line.quantity,
+        unitPrice: fromCents(line.unitPriceCents),
+        lineTotal: fromCents(lineTotalCents(line.quantity, line.unitPriceCents)),
+      })),
+    });
+    setLinkBusy(false);
+    if (!result.success) {
+      showToast(result.error);
+      setLinkOpen(false);
+      return;
+    }
+    setClaimLink({ ...result.data, signature: claimSignature });
+    setLinkView(null);
+  }
+
+  // Mientras el link está abierto en pantalla, se ve en vivo quién marcó.
+  useEffect(() => {
+    if (!linkOpen || !claimLink) return;
+    let cancelled = false;
+    const load = async () => {
+      const result = await getPayerClaimSessionAction(claimLink.id);
+      if (!cancelled && result.success) setLinkView(result.data);
+    };
+    void load();
+    const timer = window.setInterval(() => void load(), 4000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [linkOpen, claimLink]);
+
+  const claimUrl =
+    claimLink && typeof window !== "undefined"
+      ? `${window.location.origin}/m/${claimLink.token}`
+      : null;
+
+  async function shareClaimLink() {
+    if (!claimUrl) return;
+    const text = `Marca lo que pediste y te digo cuánto te toca: ${claimUrl}`;
+    if (typeof navigator.share === "function") {
+      try {
+        await navigator.share({ text });
+        return;
+      } catch (cause) {
+        if (cause instanceof DOMException && cause.name === "AbortError") return;
+      }
+    }
+    await copyClaimLink();
+  }
+
+  async function copyClaimLink() {
+    if (!claimUrl) return;
+    try {
+      await navigator.clipboard.writeText(claimUrl);
+      showToast("Copiamos el link. Pégalo en el grupo.");
+    } catch {
+      showToast("No pudimos copiar el link.");
+    }
+  }
+
+  function bringMarks() {
+    if (linkView) setClaims(marksToClaims(linkView, claims));
+    setLinkOpen(false);
   }
 
   function finish() {
     if (!breakdown) return;
-    const state: TicketSplitState = { lines, friendIds, claims, tip, reading };
-    onDone(draft, breakdown.totalCents, state);
+    const state: TicketSplitState = { lines, friendIds, guests, claimLink, claims, tip, reading };
+    const inSplit = guests.filter((guest) => friendIds.includes(guest.id));
+    onDone(
+      {
+        ...draft,
+        ...(inSplit.length > 0 ? { guests: inSplit } : {}),
+        ...(claimLink ? { claimSessionId: claimLink.id } : {}),
+      },
+      breakdown.totalCents,
+      state,
+    );
   }
 
   const stepIndex = STEPS.indexOf(step);
@@ -549,9 +695,66 @@ export function TicketSplitSheet({
             </Chip>
           ))}
         </div>
-        <p className="text-sm text-pretty text-muted-foreground">
-          Por ahora solo con amigos de Kibo. Pronto vas a poder sumar invitados sin cuenta.
-        </p>
+        <section aria-labelledby="ticket-guests" className="flex flex-col gap-2 pt-1">
+          <h3 id="ticket-guests" className="text-sm font-semibold text-foreground">
+            Sin Kibo
+          </h3>
+          {guests.length > 0 ? (
+            <ul aria-label="Invitados sin cuenta" className="flex flex-wrap gap-2">
+              {guests.map((guest) => (
+                <li key={guest.id} className="max-w-full">
+                  <Chip
+                    selected
+                    onToggle={() => toggleFriend(guest.id)}
+                    avatar={<ProfileAvatar avatarUrl={null} name={guest.name} size={28} />}
+                  >
+                    <span className="sr-only">Quitar a </span>
+                    {guest.name} ✕
+                  </Chip>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <div className="flex gap-2">
+            <input
+              type="text"
+              autoComplete="off"
+              enterKeyHint="done"
+              aria-label="Nombre de alguien sin Kibo"
+              placeholder="Escribe un nombre"
+              maxLength={400}
+              value={guestName}
+              disabled={people.length >= 30}
+              onChange={(event) => setGuestName(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  addGuests(guestName);
+                }
+              }}
+              onPaste={(event) => {
+                const text = event.clipboardData.getData("text");
+                if (/[\n,;]/.test(text)) {
+                  event.preventDefault();
+                  addGuests(text);
+                }
+              }}
+              className="glass h-11 min-w-0 flex-1 rounded-2xl border border-border bg-surface px-4 text-base text-foreground placeholder:text-muted-foreground disabled:opacity-60"
+            />
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => addGuests(guestName)}
+              disabled={!guestName.trim() || people.length >= 30}
+            >
+              Agregar
+            </Button>
+          </div>
+          <p className="text-xs text-pretty text-muted-foreground">
+            No necesitan cuenta. Puedes pegar una lista de nombres. Al guardar, te damos un link
+            para cada uno con lo que te debe.
+          </p>
+        </section>
       </div>
     );
     footer = (
@@ -573,9 +776,100 @@ export function TicketSplitSheet({
         </Button>
       </div>
     );
+  } else if (step === "assign" && linkOpen) {
+    const progress = linkView ? markedCount(linkView) : null;
+    const nobody = linkView ? linkView.items.filter((item) => item.marks.length === 0) : [];
+    body = (
+      <div className="flex flex-col gap-3 pb-2" aria-live="polite">
+        <p className="text-sm text-pretty text-muted-foreground">
+          Abren el link sin Kibo, eligen su nombre y marcan lo que pidieron. Se cierra cuando
+          guardas el gasto o en 7 días.
+        </p>
+        {linkBusy || !claimLink ? (
+          <div className="flex justify-center py-6">
+            <KiboLoader size={40} label="Creando el link" />
+          </div>
+        ) : (
+          <>
+            <div className="flex gap-2">
+              <Button type="button" className="flex-1" onClick={() => void shareClaimLink()}>
+                Compartir link
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                className="flex-1"
+                onClick={() => void copyClaimLink()}
+              >
+                Copiar
+              </Button>
+            </div>
+            {progress && linkView ? (
+              <div className="glass flex flex-col gap-2 rounded-card border border-border bg-surface p-4 shadow-card">
+                <p className="flex items-baseline justify-between text-[0.9375rem] font-semibold">
+                  <span>
+                    {progress.marked} de {progress.total} ya marcaron
+                  </span>
+                  <span className="text-xs font-normal text-muted-foreground">En vivo</span>
+                </p>
+                <div className="h-2 overflow-hidden rounded-full bg-track" aria-hidden>
+                  <div
+                    className="h-full rounded-full bg-foreground transition-[width]"
+                    style={{
+                      width: `${progress.total > 0 ? (progress.marked / progress.total) * 100 : 0}%`,
+                    }}
+                  />
+                </div>
+                <p className="text-sm text-pretty text-muted-foreground">
+                  {linkView.people
+                    .filter((who) => !who.isPayer)
+                    .map((who) => `${who.name}${who.marked ? " ✓" : ""}`)
+                    .join(" · ")}
+                </p>
+              </div>
+            ) : null}
+            {nobody.length > 0 ? (
+              <div className="flex flex-col gap-1">
+                <h3 className="text-sm font-semibold">Nadie lo marcó todavía</h3>
+                <p className="text-sm text-pretty text-muted-foreground">
+                  {nobody.map((item) => item.name).join(", ")}
+                </p>
+              </div>
+            ) : null}
+          </>
+        )}
+      </div>
+    );
+    footer = (
+      <div className="flex flex-col gap-2">
+        <p className="text-center text-xs text-muted-foreground">
+          Lo que nadie marque se reparte entre todos, o lo asignas tú.
+        </p>
+        <Button
+          type="button"
+          size="lg"
+          className="w-full"
+          disabled={!linkView}
+          onClick={bringMarks}
+        >
+          Seguir con lo que hay
+        </Button>
+        <Button type="button" variant="ghost" className="w-full" onClick={() => setLinkOpen(false)}>
+          Asignar yo
+        </Button>
+      </div>
+    );
   } else if (step === "assign") {
     body = (
       <div className="flex flex-col gap-3 pb-2">
+        <Button
+          type="button"
+          variant="secondary"
+          className="w-full"
+          onClick={() => void openClaimLink()}
+        >
+          {claimLink ? "Ver quién marcó" : "Que cada uno marque lo suyo"}
+        </Button>
         <div role="radiogroup" aria-label="Persona" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
           {people.map((id) => {
             const active = id === person;

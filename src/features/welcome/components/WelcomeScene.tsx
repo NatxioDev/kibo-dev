@@ -23,7 +23,7 @@ export function WelcomeScene({ children, footer, initialMascotMood }: WelcomeSce
         >
           <WelcomeHero />
           <Reveal spring="bouncy">{children}</Reveal>
-          {footer ? <Reveal>{footer}</Reveal> : null}
+          {footer ? <Reveal spring="soft">{footer}</Reveal> : null}
         </Stagger>
       </WelcomeMascotProvider>
       <FloatingEmojiField />

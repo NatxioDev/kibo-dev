@@ -10,6 +10,11 @@ import type { CurrencyCode } from "@/core/domain/value-objects";
 import { friendName } from "@/features/friends/components/FriendRow";
 import type { FriendProfile } from "@/features/friends/domain/models/Friendship";
 import { ProfileAvatar } from "@/features/profile/components/ProfileAvatar";
+import {
+  guestProfile,
+  parseGuestNames,
+  type DraftGuest,
+} from "@/features/splits/domain/guests";
 import { distributeRemainder, fromCents } from "@/features/splits/domain/splitAmount";
 import {
   shortName,
@@ -38,6 +43,10 @@ type SplitWithFriendsProps = {
   friends: FriendProfile[];
   selectedIds: string[];
   onToggleFriend: (id: string) => void;
+  /** Invitados sin cuenta (KIBO-182). Sus ids también van en selectedIds. */
+  guests?: DraftGuest[];
+  onAddGuests?: (names: string[]) => void;
+  onRemoveGuest?: (id: string) => void;
   payerAmount: string;
   onPayerAmount: (value: string) => void;
   friendAmounts: Record<string, string>;
@@ -51,6 +60,8 @@ type SplitWithFriendsProps = {
   currency: CurrencyCode;
   disabled?: boolean;
   amountsLocked?: boolean;
+  /** Texto que explica por qué el reparto no se puede cambiar. */
+  amountsLockedReason?: string | null;
   error?: string;
   /** Abre el reparto por productos. Sin esto no se ofrece. */
   onItemized?: () => void;
@@ -68,6 +79,7 @@ export function SplitWithFriends(props: SplitWithFriendsProps) {
     isDebt = false,
     selectedIds,
     friends,
+    guests = [],
     preview,
     currency,
     totalAmount,
@@ -78,7 +90,7 @@ export function SplitWithFriends(props: SplitWithFriendsProps) {
 
   const total = Number(totalAmount);
   const hasTotal = Number.isFinite(total) && total > 0;
-  const selected = friends.filter((friend) => selectedIds.includes(friend.id));
+  const selected = selectedPeople(friends, guests, selectedIds);
   const names = selected.map(friendName);
   const active = enabled && selected.length > 0;
   const owedLabel = formatMoneyAmount(fromCents(preview.owedCents), currency);
@@ -180,6 +192,21 @@ type SplitSheetProps = SplitWithFriendsProps & {
   owedLabel: string;
 };
 
+/** Amigos e invitados del reparto, en el orden en que se sumaron. */
+function selectedPeople(
+  friends: FriendProfile[],
+  guests: DraftGuest[],
+  selectedIds: string[],
+): FriendProfile[] {
+  const people = new Map<string, FriendProfile>();
+  for (const friend of friends) people.set(friend.id, friend);
+  for (const guest of guests) people.set(guest.id, guestProfile(guest));
+  return selectedIds.flatMap((id) => {
+    const person = people.get(id);
+    return person ? [person] : [];
+  });
+}
+
 function SplitSheet({
   open,
   onClose,
@@ -196,6 +223,9 @@ function SplitSheet({
   friends,
   selectedIds,
   onToggleFriend,
+  guests = [],
+  onAddGuests,
+  onRemoveGuest,
   payerAmount,
   onPayerAmount,
   friendAmounts,
@@ -208,10 +238,14 @@ function SplitSheet({
   currency,
   disabled = false,
   amountsLocked = false,
+  amountsLockedReason = null,
   error,
   onItemized,
 }: SplitSheetProps) {
   const [query, setQuery] = useState("");
+  const [guestName, setGuestName] = useState("");
+  const canAddGuests = Boolean(onAddGuests) && !amountsLocked;
+  const peopleCount = selectedIds.length;
   const money = Currency.from(currency);
   const locked = disabled || amountsLocked;
   const normalizedQuery = query.trim().toLowerCase().replace(/^@/, "");
@@ -258,6 +292,16 @@ function SplitSheet({
     ? "Todo el monto queda como deuda a tu favor."
     : "En tus movimientos queda solo tu parte.";
 
+  function addTypedGuests(text: string) {
+    if (!onAddGuests) return;
+    const names = parseGuestNames(
+      text,
+      guests.map((guest) => guest.name),
+    );
+    if (names.length > 0) onAddGuests(names);
+    setGuestName("");
+  }
+
   const footer = (
     <div className="flex flex-col gap-1">
       <Button type="button" size="lg" onClick={onClose} className="w-full">
@@ -290,11 +334,12 @@ function SplitSheet({
       <div className="flex flex-col gap-5 pb-2">
         {amountsLocked ? (
           <p className="rounded-2xl bg-surface-muted px-4 py-3 text-sm text-pretty text-muted-foreground">
-            Ya hay un pago confirmado. Puedes cambiar la categoría y la nota, no el reparto.
+            {amountsLockedReason ??
+              "Ya hay un pago confirmado. Puedes cambiar la categoría y la nota, no el reparto."}
           </p>
         ) : null}
 
-        {onItemized && !isDebt && friends.length > 0 ? (
+        {onItemized && !isDebt ? (
           <button
             type="button"
             onClick={() => {
@@ -330,8 +375,10 @@ function SplitSheet({
               className="rounded-sm font-semibold text-foreground underline focus-visible:ring-2 focus-visible:ring-primary/50"
             >
               Agrégalos por su @username
-            </Link>{" "}
-            para dividir un gasto.
+            </Link>
+            {onAddGuests
+              ? " o suma a alguien sin Kibo con su nombre."
+              : " para dividir un gasto."}
           </p>
         ) : (
           <section aria-labelledby="split-people" className="flex flex-col gap-3">
@@ -389,7 +436,83 @@ function SplitSheet({
           </section>
         )}
 
-        {friends.length > 0 ? (
+        {canAddGuests || guests.length > 0 ? (
+          <section aria-labelledby="split-guests" className="flex flex-col gap-3">
+            <div className="flex items-baseline justify-between gap-3">
+              <h3 id="split-guests" className="text-sm font-semibold text-foreground">
+                Sin Kibo
+              </h3>
+              <span className="text-xs text-muted-foreground">{peopleCount} de 30</span>
+            </div>
+            {guests.length > 0 ? (
+              <ul aria-label="Invitados sin cuenta" className="flex flex-wrap gap-2">
+                {guests.map((guest) => (
+                  <li key={guest.id} className="max-w-full">
+                    <button
+                      type="button"
+                      onClick={() => onRemoveGuest?.(guest.id)}
+                      disabled={disabled || amountsLocked || !onRemoveGuest}
+                      aria-label={`Quitar a ${guest.name}`}
+                      className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-full border border-transparent bg-primary py-1.5 pr-3 pl-1.5 text-sm font-semibold text-primary-foreground shadow-card transition-transform duration-200 active:scale-95 disabled:opacity-60"
+                    >
+                      <span aria-hidden className="shrink-0">
+                        <ProfileAvatar avatarUrl={null} name={guest.name} size={28} />
+                      </span>
+                      <span className="truncate">{guest.name}</span>
+                      {amountsLocked ? null : <CloseIcon />}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {canAddGuests ? (
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  autoComplete="off"
+                  enterKeyHint="done"
+                  aria-label="Nombre de alguien sin Kibo"
+                  placeholder="Escribe un nombre"
+                  maxLength={400}
+                  value={guestName}
+                  disabled={disabled || peopleCount >= 30}
+                  onChange={(event) => setGuestName(event.target.value)}
+                  onKeyDown={(event) => {
+                    // El formulario del gasto envuelve la hoja: Enter no lo envía.
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      addTypedGuests(guestName);
+                    }
+                  }}
+                  onPaste={(event) => {
+                    const text = event.clipboardData.getData("text");
+                    if (/[\n,;]/.test(text)) {
+                      event.preventDefault();
+                      addTypedGuests(text);
+                    }
+                  }}
+                  className="glass h-11 min-w-0 flex-1 rounded-2xl border border-border bg-surface px-4 text-base text-foreground placeholder:text-muted-foreground focus-visible:border-primary/40 disabled:opacity-60"
+                />
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => addTypedGuests(guestName)}
+                  disabled={disabled || !guestName.trim() || peopleCount >= 30}
+                >
+                  Agregar
+                </Button>
+              </div>
+            ) : null}
+            {canAddGuests ? (
+              <p className="text-xs text-pretty text-muted-foreground">
+                No necesitan cuenta. Puedes pegar una lista de nombres. Al guardar, te damos un
+                link para cada uno con lo que te debe.
+              </p>
+            ) : null}
+          </section>
+        ) : null}
+
+        {friends.length > 0 || guests.length > 0 ? (
           <Segmented
             label="Tipo de reparto"
             value={mode}
@@ -754,6 +877,24 @@ function Chevron() {
       className="h-4 w-4 shrink-0 text-muted-foreground"
     >
       <path d="M9 6l6 6-6 6" />
+    </svg>
+  );
+}
+
+function CloseIcon() {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+      className="h-4 w-4 shrink-0"
+    >
+      <path d="M6 6l12 12M18 6L6 18" />
     </svg>
   );
 }

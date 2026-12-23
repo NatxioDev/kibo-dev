@@ -67,6 +67,32 @@ function CompactArt() {
   );
 }
 
+/**
+ * Below this size the mascot's face can't be read (it turns into a spinning
+ * smudge inside buttons), so the loader is drawn as a plain gold arc.
+ */
+const FACE_MIN_SIZE = 32;
+
+function ArcOnlyArt() {
+  return (
+    <>
+      <circle cx="50" cy="50" r="40" fill="none" stroke={MASCOT_GOLD} strokeOpacity={0.25} strokeWidth="12" />
+      <g className={styles.arc}>
+        <circle
+          cx="50"
+          cy="50"
+          r="40"
+          fill="none"
+          stroke={MASCOT_GOLD}
+          strokeWidth="12"
+          strokeLinecap="round"
+          strokeDasharray="80 400"
+        />
+      </g>
+    </>
+  );
+}
+
 export function KiboLoader({
   variant = "compact",
   size = 20,
@@ -74,6 +100,8 @@ export function KiboLoader({
   className = "",
 }: KiboLoaderProps) {
   const decorative = label === null;
+  const showFace = size >= FACE_MIN_SIZE;
+  const art = !showFace ? "arc" : variant;
 
   return (
     <span
@@ -84,13 +112,13 @@ export function KiboLoader({
     >
       <svg
         xmlns="http://www.w3.org/2000/svg"
-        viewBox={variant === "screen" ? "2 2 96 96" : "0 0 100 100"}
+        viewBox={art === "screen" ? "2 2 96 96" : "0 0 100 100"}
         width={size}
         height={size}
         aria-hidden
-        className={`${styles.loader} ${styles[variant]}`}
+        className={`${styles.loader} ${styles[art === "arc" ? "arc-only" : art]}`}
       >
-        {variant === "screen" ? <ScreenArt /> : <CompactArt />}
+        {art === "screen" ? <ScreenArt /> : art === "compact" ? <CompactArt /> : <ArcOnlyArt />}
       </svg>
     </span>
   );

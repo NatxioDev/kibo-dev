@@ -1,19 +1,36 @@
 import { z } from "zod";
 import { CURRENCY_CODES } from "@/core/domain/value-objects";
+import { GUEST_ID_PATTERN, GUEST_NAME_MAX } from "@/features/splits/domain/guests";
 
 const amount = z.number().nonnegative("El monto no puede ser negativo.");
+
+/** Un amigo (uuid) o un invitado sin cuenta ("guest:..."). */
+const splitPersonId = z.union([z.string().uuid(), z.string().regex(GUEST_ID_PATTERN)]);
 
 export const splitDraftSchema = z.object({
   payerConsumes: z.boolean(),
   mode: z.enum(["equal", "custom"]),
-  friendIds: z.array(z.string().uuid()).min(1, "Elige al menos un amigo.").max(30),
+  friendIds: z.array(splitPersonId).min(1, "Elige al menos una persona.").max(30),
   payerAmount: amount,
   friendAmounts: z.array(
     z.object({
-      userId: z.string().uuid(),
+      userId: splitPersonId,
       amount,
     }),
   ),
+  guests: z
+    .array(
+      z.object({
+        id: z.string().regex(GUEST_ID_PATTERN),
+        name: z
+          .string()
+          .trim()
+          .min(1, "Cada invitado necesita un nombre.")
+          .max(GUEST_NAME_MAX, `El nombre de un invitado admite hasta ${GUEST_NAME_MAX} caracteres.`),
+      }),
+    )
+    .max(30)
+    .optional(),
 });
 
 export const settlementAmountSchema = z.object({
@@ -27,13 +44,13 @@ export const shareIdSchema = z.object({
   categoryId: z.string().uuid().optional(),
 });
 
-/** "me" es quien pagó; el servidor lo cambia por su id. */
-const personId = z.union([z.literal("me"), z.string().uuid()]);
+/** "me" es quien pagó; el servidor lo cambia por su id. "guest:..." es un invitado sin cuenta. */
+const personId = z.union([z.literal("me"), z.string().uuid(), z.string().regex(GUEST_ID_PATTERN)]);
 const cents = z.number().int().nonnegative();
 
 export const itemizedDraftSchema = z.object({
   payerId: z.literal("me"),
-  participantIds: z.array(personId).min(2, "Elige al menos un amigo.").max(30),
+  participantIds: z.array(personId).min(2, "Elige al menos una persona.").max(30),
   lines: z
     .array(
       z.object({
@@ -62,4 +79,14 @@ export const itemizedDraftSchema = z.object({
       }),
     )
     .max(10),
+  guests: z
+    .array(
+      z.object({
+        id: z.string().regex(GUEST_ID_PATTERN),
+        name: z.string().trim().min(1, "Cada invitado necesita un nombre.").max(GUEST_NAME_MAX),
+      }),
+    )
+    .max(30)
+    .optional(),
+  claimSessionId: z.string().uuid().optional(),
 });
