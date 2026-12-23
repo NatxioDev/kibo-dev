@@ -32,7 +32,7 @@ export default async function OnboardingPage({
         stagger={0.12}
         className="flex w-full max-w-sm flex-col items-stretch gap-6"
       >
-        <Reveal className="flex flex-col items-center gap-4 text-center">
+        <Reveal spring="soft" className="flex flex-col items-center gap-4 text-center">
           <ProfileAvatar
             avatarUrl={profile?.avatar_url ?? null}
             name={name}
@@ -54,7 +54,7 @@ export default async function OnboardingPage({
           </Card>
         </Reveal>
 
-        <Reveal className="flex flex-col gap-3 text-center">
+        <Reveal spring="soft" className="flex flex-col gap-3 text-center">
           {profile?.email ? (
             <p className="text-xs text-muted-foreground">
               Sesión iniciada como {profile.email}

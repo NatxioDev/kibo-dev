@@ -5,10 +5,10 @@ import { WelcomeLogo } from "./WelcomeLogo";
 export function WelcomeHero() {
   return (
     <>
-      <Reveal className="flex justify-center text-hero-foreground">
+      <Reveal spring="soft" className="flex justify-center text-hero-foreground">
         <WelcomeLogo className="h-20 sm:h-28" />
       </Reveal>
-      <Reveal className="flex flex-col items-center gap-2 text-center">
+      <Reveal spring="soft" className="flex flex-col items-center gap-2 text-center">
         <h1 className="font-display text-3xl font-extrabold tracking-[-0.04em] text-hero-foreground sm:text-4xl">
           Tu plata, bajo control.
         </h1>
@@ -16,7 +16,7 @@ export function WelcomeHero() {
           Registra. Entiende. Decide.
         </p>
       </Reveal>
-      <Reveal>
+      <Reveal spring="soft">
         <p className="mx-auto max-w-xs text-center text-sm text-muted-foreground">
           Anota tus gastos, mira en qué se va tu plata y divide cuentas con tus
           amigos, en Bolivianos o dólares.
