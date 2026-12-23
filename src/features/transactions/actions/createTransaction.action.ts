@@ -76,13 +76,19 @@ export async function createTransactionAction(
           amount: item.amount,
         })),
       },
-      { items: payload.items, adjustments: payload.adjustments },
+      { items: payload.items, adjustments: payload.adjustments, guests: draft.data.guests ?? [] },
     );
     if (!result.success) return result;
 
     revalidateMoneyPaths();
     await Promise.all(result.data.notificationIds.map(sendPush));
-    return { success: true, data: { id: result.data.transactionId } };
+    return {
+      success: true,
+      data: {
+        id: result.data.transactionId,
+        ...(result.data.guestCount ? { guestExpenseId: result.data.expenseId } : {}),
+      },
+    };
   }
 
   if (split && parsed.data.type === "EXPENSE") {

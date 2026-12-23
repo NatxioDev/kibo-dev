@@ -15,13 +15,14 @@ import type {
   TransactionSplitLink,
 } from "@/features/splits/domain/models";
 import type { ItemizedSharePayload } from "@/features/splits/domain/itemizedPayload";
+import type { DraftGuest } from "@/features/splits/domain/guests";
 
 export interface SplitRepository {
   createExpense(split: ResolvedSplit): Promise<ServiceResult<SplitWriteResult>>;
   /** Igual que createExpense, más el detalle por productos. "me" es quien pagó. */
   createItemizedExpense(
     split: ResolvedSplit,
-    detail: Pick<ItemizedSharePayload, "items" | "adjustments">,
+    detail: Pick<ItemizedSharePayload, "items" | "adjustments"> & { guests?: DraftGuest[] },
   ): Promise<ServiceResult<SplitWriteResult>>;
   replaceExpense(
     expenseId: string,
