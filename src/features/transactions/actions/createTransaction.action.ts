@@ -25,7 +25,7 @@ export async function createTransactionAction(
   values: TransactionFormValues,
   split: SplitDraft | null = null,
   itemized: ItemizedDraft | null = null,
-): Promise<ServiceResult<{ id: string | null }>> {
+): Promise<ServiceResult<{ id: string | null; guestExpenseId?: string }>> {
   const parsed = transactionFormSchema.safeParse(values);
   if (!parsed.success) {
     return {
@@ -111,7 +111,14 @@ export async function createTransactionAction(
 
     revalidateMoneyPaths();
     await Promise.all(result.data.notificationIds.map(sendPush));
-    return { success: true, data: { id: result.data.transactionId } };
+    return {
+      success: true,
+      data: {
+        id: result.data.transactionId,
+        // Con invitados, quien pagó sigue al gasto para mandarles su link.
+        ...(result.data.guestCount ? { guestExpenseId: result.data.expenseId } : {}),
+      },
+    };
   }
 
   const result = await new CreateTransaction(transactionRepository).execute(parsed.data);

@@ -1,4 +1,5 @@
 import type { CurrencyCode } from "@/core/domain/value-objects";
+import { isGuestId, normalizeGuestName } from "@/features/splits/domain/guests";
 import type { ResolvedSplit, SplitDraft } from "@/features/splits/domain/models";
 import {
   fromCents,
@@ -23,10 +24,27 @@ export function resolveSplitDraft(
 ): { ok: true; split: ResolvedSplit } | { ok: false; error: string } {
   const friendIds = [...new Set(input.draft.friendIds)];
   if (friendIds.length === 0) {
-    return { ok: false, error: "Elige al menos un amigo." };
+    return { ok: false, error: "Elige al menos una persona." };
   }
   if (friendIds.length > 30) {
-    return { ok: false, error: "Puedes dividir con hasta 30 amigos." };
+    return { ok: false, error: "Puedes dividir con hasta 30 personas." };
+  }
+
+  const guestNames = new Map(
+    (input.draft.guests ?? []).map((guest) => [guest.id, normalizeGuestName(guest.name)]),
+  );
+  const seenNames = new Set<string>();
+  for (const id of friendIds.filter(isGuestId)) {
+    const name = guestNames.get(id);
+    if (!name) return { ok: false, error: "Cada invitado necesita un nombre." };
+    const key = name.toLowerCase();
+    if (seenNames.has(key)) {
+      return {
+        ok: false,
+        error: `Hay dos invitados con el nombre ${name}. Agrega algo para distinguirlos.`,
+      };
+    }
+    seenNames.add(key);
   }
 
   let payerAmount = 0;
@@ -64,7 +82,7 @@ export function resolveSplitDraft(
   if (participants.some((item) => toCents(item.amount) <= 0)) {
     return {
       ok: false,
-      error: "Cada amigo tiene que tener un monto mayor que 0. Ajusta el reparto.",
+      error: "Cada persona tiene que tener un monto mayor que 0. Ajusta el reparto.",
     };
   }
 
@@ -93,7 +111,10 @@ export function resolveSplitDraft(
       payerAmount,
       categoryId: input.categoryId,
       paymentMethodId: input.paymentMethodId,
-      participants,
+      participants: participants.filter((item) => !isGuestId(item.userId)),
+      guests: participants
+        .filter((item) => isGuestId(item.userId))
+        .map((item) => ({ name: guestNames.get(item.userId) ?? "", amount: item.amount })),
     },
   };
 }
@@ -105,6 +126,7 @@ export function sameSplitAmounts(
     payerConsumes: boolean;
     payerAmount: number;
     participants: { userId: string; amount: number }[];
+    guests?: { name: string; amount: number }[];
   },
   next: ResolvedSplit,
 ): boolean {
@@ -116,7 +138,18 @@ export function sameSplitAmounts(
   const amounts = new Map(
     current.participants.map((item) => [item.userId, toCents(item.amount)]),
   );
-  return next.participants.every(
+  const sameFriends = next.participants.every(
     (item) => amounts.get(item.userId) === toCents(item.amount),
+  );
+  if (!sameFriends) return false;
+
+  const currentGuests = current.guests ?? [];
+  const nextGuests = next.guests ?? [];
+  if (currentGuests.length !== nextGuests.length) return false;
+  const guestAmounts = new Map(
+    currentGuests.map((item) => [item.name.toLowerCase(), toCents(item.amount)]),
+  );
+  return nextGuests.every(
+    (item) => guestAmounts.get(item.name.toLowerCase()) === toCents(item.amount),
   );
 }

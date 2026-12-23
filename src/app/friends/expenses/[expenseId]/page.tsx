@@ -7,7 +7,11 @@ import { Reveal } from "@/components/motion/Reveal";
 import { createServerDependencies } from "@/core/infrastructure/factories/createServerDependencies";
 import { ListCategories } from "@/features/categories/application/ListCategories.application";
 import { friendName } from "@/features/friends/components/FriendRow";
+import { GuestCollectCard } from "@/features/splits/components/GuestCollectCard";
 import { UnclassifiedInbox } from "@/features/splits/components/UnclassifiedInbox";
+import type { ExpenseGuest } from "@/features/splits/domain/guests";
+import { SupabaseGuestShareRepository } from "@/features/splits/infrastructure/supabase/SupabaseGuestShare.repository";
+import { createClient } from "@/lib/supabase/server";
 import type { AttentionShare, SharedExpenseDetail } from "@/features/splits/domain/models";
 import {
   formatMoneyAmount,
@@ -27,7 +31,8 @@ export default async function SharedExpensePage({ params }: SharedExpensePagePro
   const { expenseId } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(expenseId)) notFound();
 
-  const { splitRepository, categoryRepository } = await createServerDependencies();
+  const { splitRepository, categoryRepository, paymentQrRepository } =
+    await createServerDependencies();
   const result = await splitRepository.shareDetail(expenseId);
   if (!result.success) notFound();
 
@@ -54,6 +59,18 @@ export default async function SharedExpensePage({ params }: SharedExpensePagePro
         },
       ]
     : [];
+
+  // Invitados sin cuenta (KIBO-182): solo quien pagó los ve.
+  let guests: ExpenseGuest[] = [];
+  let hasPaymentQr = false;
+  if (!isDebtor) {
+    const [listed, qr] = await Promise.all([
+      new SupabaseGuestShareRepository(await createClient()).listForExpense(expenseId),
+      paymentQrRepository.getForViewer(detail.payer.id),
+    ]);
+    guests = listed.success ? listed.data : [];
+    hasPaymentQr = qr.success && qr.data.access && qr.data.image !== null;
+  }
 
   let categories: Category[] = [];
   if (attention.length > 0) {
@@ -113,6 +130,18 @@ export default async function SharedExpensePage({ params }: SharedExpensePagePro
           ) : null}
         </dl>
       </Reveal>
+
+      {guests.length > 0 ? (
+        <Reveal>
+          <GuestCollectCard
+            expenseId={expenseId}
+            merchant={detail.merchant}
+            guests={guests}
+            hasPaymentQr={hasPaymentQr}
+            expenseActive={detail.expenseStatus === "active"}
+          />
+        </Reveal>
+      ) : null}
 
       {attention.length > 0 ? (
         <Reveal>
