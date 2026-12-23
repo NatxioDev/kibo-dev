@@ -176,6 +176,27 @@
   animation: twinkle 5s ease-in-out infinite;
 }
 
+/*
+ * Skeletons appear after a short delay and fade in, so a page that loads fast
+ * goes straight to its content instead of flashing grey blocks first.
+ */
+@keyframes skeleton-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@utility skeleton-enter {
+  animation: skeleton-in 200ms ease-out 150ms both;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation-duration: 1ms;
+  }
+}
+
 @utility glass {
   position: relative;
   -webkit-backdrop-filter: blur(var(--card-blur)) saturate(var(--glass-saturate));

@@ -5,7 +5,17 @@ import type { ReactNode } from "react";
 
 // No `filter` here: a filtered ancestor becomes a backdrop root and breaks the
 // backdrop-filter of the glass cards inside it.
-const revealVariants: Record<"soft" | "bouncy", Variants> = {
+const revealVariants: Record<"quick" | "soft" | "bouncy", Variants> = {
+  // Default for app screens: they replace a loading skeleton, so the content
+  // has to be readable right away (short fade, small lift, no spring settling).
+  quick: {
+    hidden: { opacity: 0, y: 6 },
+    show: {
+      opacity: 1,
+      y: 0,
+      transition: { type: "tween", ease: "easeOut", duration: 0.18 },
+    },
+  },
   soft: {
     hidden: { opacity: 0, y: 22, scale: 0.97 },
     show: {
@@ -30,7 +40,7 @@ type RevealProps = {
   children: ReactNode;
   className?: string;
   as?: "div" | "section" | "header";
-  spring?: "soft" | "bouncy";
+  spring?: "quick" | "soft" | "bouncy";
 };
 
 /** Must be rendered inside `Stagger`, which drives the hidden/show states. */
@@ -38,7 +48,7 @@ export function Reveal({
   children,
   className,
   as = "div",
-  spring = "soft",
+  spring = "quick",
 }: RevealProps) {
   const Component = motion[as];
   return (
