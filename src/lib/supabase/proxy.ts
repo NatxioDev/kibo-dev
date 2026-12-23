@@ -9,6 +9,8 @@ export const PUBLIC_PREFIXES = [
   "/terms",
   "/opengraph-image",
   "/api/cron/",
+  // Link de un invitado sin cuenta (KIBO-182): se abre sin sesión.
+  "/i/",
 ];
 
 /**
