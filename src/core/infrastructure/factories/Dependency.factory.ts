@@ -5,6 +5,7 @@ import { SupabaseAuthRepository } from "@/features/auth/infrastructure/supabase/
 import type { CategoryRepository } from "@/features/categories/domain/Category.repository";
 import type { DashboardRepository } from "@/features/dashboard/domain/Dashboard.repository";
 import type { FeedbackRepository } from "@/features/feedback/domain/Feedback.repository";
+import type { MerchantSignalsRepository } from "@/features/merchants/domain/MerchantSignals.repository";
 import type { FriendshipRepository } from "@/features/friends/domain/Friendship.repository";
 import type { NotificationRepository } from "@/features/notifications/domain/Notification.repository";
 import type { PaymentMethodRepository } from "@/features/payment-methods/domain/PaymentMethod.repository";
@@ -27,6 +28,7 @@ export type AppDependencies = {
   notificationRepository: NotificationRepository;
   splitRepository: SplitRepository;
   paymentQrRepository: PaymentQrRepository;
+  merchantSignalsRepository: MerchantSignalsRepository;
 };
 
 // Dependencias disponibles en el cliente (solo auth, el resto es server-only)
