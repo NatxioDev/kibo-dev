@@ -9,6 +9,11 @@ export const OFFLINE_DB_NAME = "kibo-offline";
 export const OFFLINE_DB_VERSION = 2;
 export const OFFLINE_SNAPSHOT_STORE = "snapshot";
 export const OFFLINE_SNAPSHOT_KEY = "current";
+/**
+ * Comercios para el formulario (KIBO-64). Van en el mismo almacén que la copia
+ * del inicio pero con su propia clave: esa copia se reescribe en cada apertura.
+ */
+export const OFFLINE_MERCHANTS_KEY = "merchants";
 export const OFFLINE_OUTBOX_STORE = "outbox";
 
 /** Crea lo que falte; sirve para subir desde cualquier versión anterior. */
