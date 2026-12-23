@@ -26,3 +26,6 @@ export type MerchantSuggestions = {
   /** Comercios para autocompletar, del más relevante al menos relevante. */
   known: MerchantOption[];
 };
+
+/** Lo que recibe el cliente: incluye de quién es, para no mezclar cuentas en el teléfono. */
+export type UserMerchantSuggestions = MerchantSuggestions & { userId: string };
