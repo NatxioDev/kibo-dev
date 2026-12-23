@@ -32,6 +32,11 @@
   animation: follow-tip 1s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
 }
 
+/* Plain arc for small sizes (buttons, inline hints): no face to follow. */
+.arc-only .arc {
+  animation: roll 0.9s linear infinite;
+}
+
 @keyframes roll {
   from {
     transform: rotate(0deg);
