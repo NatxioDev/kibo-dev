@@ -44,13 +44,13 @@ export const shareIdSchema = z.object({
   categoryId: z.string().uuid().optional(),
 });
 
-/** "me" es quien pagó; el servidor lo cambia por su id. */
-const personId = z.union([z.literal("me"), z.string().uuid()]);
+/** "me" es quien pagó; el servidor lo cambia por su id. "guest:..." es un invitado sin cuenta. */
+const personId = z.union([z.literal("me"), z.string().uuid(), z.string().regex(GUEST_ID_PATTERN)]);
 const cents = z.number().int().nonnegative();
 
 export const itemizedDraftSchema = z.object({
   payerId: z.literal("me"),
-  participantIds: z.array(personId).min(2, "Elige al menos un amigo.").max(30),
+  participantIds: z.array(personId).min(2, "Elige al menos una persona.").max(30),
   lines: z
     .array(
       z.object({
@@ -79,4 +79,13 @@ export const itemizedDraftSchema = z.object({
       }),
     )
     .max(10),
+  guests: z
+    .array(
+      z.object({
+        id: z.string().regex(GUEST_ID_PATTERN),
+        name: z.string().trim().min(1, "Cada invitado necesita un nombre.").max(GUEST_NAME_MAX),
+      }),
+    )
+    .max(30)
+    .optional(),
 });

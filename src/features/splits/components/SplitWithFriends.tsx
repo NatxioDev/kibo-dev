@@ -339,7 +339,7 @@ function SplitSheet({
           </p>
         ) : null}
 
-        {onItemized && !isDebt && friends.length > 0 ? (
+        {onItemized && !isDebt ? (
           <button
             type="button"
             onClick={() => {

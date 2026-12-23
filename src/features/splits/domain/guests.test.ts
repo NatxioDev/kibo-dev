@@ -177,3 +177,48 @@ describe("resolveSplitDraft with guests", () => {
     ).toBe(false);
   });
 });
+
+describe("itemized split with guests", () => {
+  it("keeps guest ids in parts and claims so the server can store them apart", async () => {
+    const { buildItemizedPayload } = await import("./itemizedPayload");
+    const { itemizedDraftSchema } = await import("../schemas/splitSchema");
+    const draft = {
+      payerId: "me" as const,
+      participantIds: ["me", ANA, "guest:s1"],
+      lines: [
+        {
+          id: "pique",
+          name: "Pique",
+          quantity: 1,
+          unitPriceCents: 6000,
+          totalCents: 6000,
+          source: "manual" as const,
+          claims: [
+            { participantId: "me", weight: 1 },
+            { participantId: "guest:s1", weight: 1 },
+          ],
+        },
+        {
+          id: "cerveza",
+          name: "Cerveza",
+          quantity: 1,
+          unitPriceCents: 2000,
+          totalCents: 2000,
+          source: "manual" as const,
+          claims: [{ participantId: ANA, weight: 1 }],
+        },
+      ],
+      adjustments: [],
+      guests: [{ id: "guest:s1", name: "Sofi" }],
+    };
+    expect(itemizedDraftSchema.safeParse(draft).success).toBe(true);
+    const result = buildItemizedPayload(draft);
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data.participants).toEqual([
+      { user_id: ANA, amount: 20 },
+      { user_id: "guest:s1", amount: 30 },
+    ]);
+    expect(result.data.items[0]?.claims).toContainEqual({ user_id: "guest:s1", weight: 1 });
+  });
+});

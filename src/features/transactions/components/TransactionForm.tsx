@@ -174,7 +174,8 @@ export function TransactionForm({
   const [otherDate, setOtherDate] = useState(false);
   const [ticketOpen, setTicketOpen] = useState(false);
   const [ticketState, setTicketState] = useState<TicketSplitState | null>(null);
-  const canItemize = mode === "create" && !isDebt && friends.length > 0;
+  // Con invitados sin cuenta (KIBO-182) se puede dividir por productos sin amigos.
+  const canItemize = mode === "create" && !isDebt;
   const dateInputRef = useRef<HTMLInputElement>(null);
   const pendingFocus = useRef<Partial<Record<string, string>> | null>(null);
   const [focusToken, setFocusToken] = useState(0);

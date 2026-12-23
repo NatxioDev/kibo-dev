@@ -25,6 +25,7 @@ import type {
 } from "@/features/splits/domain/models";
 import type { SplitRepository } from "@/features/splits/domain/Split.repository";
 import type { ItemizedSharePayload } from "@/features/splits/domain/itemizedPayload";
+import { isGuestId, type DraftGuest } from "@/features/splits/domain/guests";
 import {
   pairBalance,
   type BalanceEntry,
@@ -431,13 +432,22 @@ export class SupabaseSplitRepository implements SplitRepository {
 
   async createItemizedExpense(
     split: ResolvedSplit,
-    detail: Pick<ItemizedSharePayload, "items" | "adjustments">,
+    detail: Pick<ItemizedSharePayload, "items" | "adjustments"> & { guests?: DraftGuest[] },
   ): Promise<ServiceResult<SplitWriteResult>> {
     const user = await getSessionUser(this.supabase);
     if (!user) return { success: false, error: "Debes iniciar sesión." };
     const person = (id: string) => (id === "me" ? user.id : id);
 
-    const { data, error } = await this.supabase.rpc("create_itemized_shared_expense", {
+    // Invitados sin cuenta (KIBO-182): sus partes y productos van aparte.
+    const guestNames = new Map((detail.guests ?? []).map((guest) => [guest.id, guest.name]));
+    const guestParts = split.participants.filter((item) => isGuestId(item.userId));
+    const friendParts = split.participants.filter((item) => !isGuestId(item.userId));
+    const withGuests = guestParts.length > 0;
+    if (guestParts.some((item) => !guestNames.get(item.userId)?.trim())) {
+      return { success: false, error: "Cada invitado necesita un nombre." };
+    }
+
+    const args = {
       p_total: split.totalAmount,
       p_currency: split.currency,
       p_date: split.date,
@@ -447,25 +457,41 @@ export class SupabaseSplitRepository implements SplitRepository {
       p_payer_amount: split.payerAmount,
       p_category_id: split.categoryId,
       p_payment_method_id: split.paymentMethodId,
-      p_participants: split.participants.map((item) => ({
+      p_participants: friendParts.map((item) => ({
         user_id: person(item.userId),
         amount: item.amount,
       })),
       p_items: detail.items.map((item) => ({
         ...item,
-        claims: item.claims.map((claim) => ({ ...claim, user_id: person(claim.user_id) })),
+        claims: item.claims.map((claim) =>
+          isGuestId(claim.user_id)
+            ? { guest_key: claim.user_id, weight: claim.weight }
+            : { ...claim, user_id: person(claim.user_id) },
+        ),
       })),
       p_adjustments: detail.adjustments.map((adj) => ({
         ...adj,
         applies_to: adj.applies_to ? adj.applies_to.map(person) : null,
       })),
-    });
+    };
+
+    const { data, error } = withGuests
+      ? await this.supabase.rpc("create_itemized_shared_expense_with_guests", {
+          ...args,
+          p_guests: guestParts.map((item) => ({
+            key: item.userId,
+            name: guestNames.get(item.userId)?.trim(),
+            amount: item.amount,
+          })),
+        })
+      : await this.supabase.rpc("create_itemized_shared_expense", args);
 
     if (error) return fail(error);
     const payload = data as {
       expense_id: string;
       transaction_id: string | null;
       notification_ids?: string[];
+      guests?: unknown[];
     };
     return {
       success: true,
@@ -473,6 +499,7 @@ export class SupabaseSplitRepository implements SplitRepository {
         expenseId: payload.expense_id,
         transactionId: payload.transaction_id,
         notificationIds: payload.notification_ids ?? [],
+        guestCount: payload.guests?.length ?? 0,
       },
     };
   }
