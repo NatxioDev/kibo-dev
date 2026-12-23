@@ -88,4 +88,5 @@ export const itemizedDraftSchema = z.object({
     )
     .max(30)
     .optional(),
+  claimSessionId: z.string().uuid().optional(),
 });
