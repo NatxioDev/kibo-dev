@@ -29,11 +29,8 @@ export default async function ClaimItemsPage({ params }: ClaimPageProps) {
 
   return (
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-5 px-4 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(4rem,env(safe-area-inset-bottom))]">
-      <header className="flex items-center gap-2">
-        <KiboLogo className="h-7 w-7" />
-        <span className="font-display text-lg font-extrabold tracking-[-0.03em] text-foreground">
-          kibo
-        </span>
+      <header>
+        <KiboLogo className="h-7" />
       </header>
       <ClaimItemsPanel token={token} initial={result.data} />
     </main>
