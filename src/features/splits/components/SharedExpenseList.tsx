@@ -16,7 +16,7 @@ export function SharedExpenseList({ expenses }: SharedExpenseListProps) {
     return (
       <EmptyState
         title="Todavía no hay gastos compartidos"
-        description="Cuando divides un gasto con un amigo, aparece aquí."
+        description="Cuando divides un gasto, aparece aquí."
       />
     );
   }
@@ -29,11 +29,7 @@ export function SharedExpenseList({ expenses }: SharedExpenseListProps) {
       {expenses.map((expense) => (
         <ListRow
           key={expense.id}
-          href={
-            expense.isPayer && expense.status === "active"
-              ? `/friends/expenses/${expense.id}/edit`
-              : undefined
-          }
+          href={`/friends/expenses/${expense.id}`}
           title={expenseTitle(expense)}
           subtitle={expenseSubtitle(expense)}
           trailing={
