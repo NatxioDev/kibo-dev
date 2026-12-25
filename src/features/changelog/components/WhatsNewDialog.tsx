@@ -7,13 +7,15 @@ import { Button } from "@/components/ui/Button";
 import { Portal } from "@/components/ui/Portal";
 import { formatReleaseDate, ReleaseSections } from "@/features/changelog/components/ReleaseCard";
 import { useWhatsNew } from "@/features/changelog/hooks/useWhatsNew";
+import { isPublicLinkPath } from "@/lib/publicLinks";
 
 const HIDDEN_PREFIXES = ["/login", "/auth", "/onboarding", "/settings/novedades"];
 
 export function WhatsNewDialog() {
   const pathname = usePathname();
   const { unseen, hasUnseen, markSeen } = useWhatsNew();
-  const hidden = HIDDEN_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+  const hidden =
+    HIDDEN_PREFIXES.some((prefix) => pathname.startsWith(prefix)) || isPublicLinkPath(pathname);
   const open = hasUnseen && !hidden;
 
   const titleId = useId();

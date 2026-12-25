@@ -12,6 +12,7 @@ import { useUnreadNotifications } from "@/features/notifications/hooks/useUnread
 import type { CurrentProfile } from "@/features/profile/domain/models/Profile";
 import { ReportsLink } from "@/features/reports/components/ReportsLink";
 import { ProfileLink } from "@/features/settings/components/ProfileLink";
+import { isPublicLinkPath } from "@/lib/publicLinks";
 
 const HIDDEN_PREFIXES = ["/login", "/auth", "/onboarding", "/settings", "/privacy", "/terms"];
 
@@ -39,7 +40,8 @@ function ProfileLinkWhenReady({
 
 export function AppTopBar({ profile }: AppTopBarProps) {
   const pathname = usePathname();
-  const hidden = HIDDEN_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+  const hidden =
+    HIDDEN_PREFIXES.some((prefix) => pathname.startsWith(prefix)) || isPublicLinkPath(pathname);
   const friendAlerts = useFriendAlerts(!hidden, pathname);
   const unread = useUnreadNotifications(!hidden, pathname);
   const { hasUnseen } = useWhatsNew();

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Card } from "@/components/ui/Card";
 import { KiboLogo } from "@/components/ui/KiboLogo";
-import { GuestPayPanel } from "@/features/splits/components/GuestPayPanel";
+import { GuestJoinPanel, GuestPayPanel } from "@/features/splits/components/GuestPayPanel";
 import { loadGuestPaymentQr } from "@/features/splits/infrastructure/guestPaymentQr";
 import {
   GUEST_TOKEN_PATTERN,
@@ -47,18 +47,17 @@ export default async function GuestSharePage({ params }: GuestPageProps) {
     .filter(Boolean)
     .join(" · ");
 
+  const open = view.status === "pending" || view.status === "reported_paid";
+
   return (
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-6 px-4 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(4rem,env(safe-area-inset-bottom))]">
-      <header className="flex items-center gap-2">
-        <KiboLogo className="h-7 w-7" />
-        <span className="font-display text-lg font-extrabold tracking-[-0.03em] text-foreground">
-          kibo
-        </span>
+      <header>
+        <KiboLogo className="h-7" />
       </header>
 
       <section className="flex flex-col gap-1">
         <p className="text-sm font-semibold text-muted-foreground">
-          {view.guestName}, tu parte con {view.payerName}
+          {view.guestName}, {view.payerName} te pasó tu parte
         </p>
         <p className="font-display text-5xl font-extrabold tracking-[-0.045em] tabular-nums text-foreground">
           {amount}
@@ -66,20 +65,23 @@ export default async function GuestSharePage({ params }: GuestPageProps) {
         {what ? <p className="text-sm text-muted-foreground">{what}</p> : null}
       </section>
 
-      <Card className="flex flex-col gap-4 px-5 py-5">
+      <Card className="px-5 py-5">
         <GuestPayPanel
           token={token}
           status={view.status}
           payerName={view.payerName}
-          amountLabel={amount}
-          signedIn={signedIn}
           qr={qr}
         />
       </Card>
 
+      {open ? (
+        <div className="rounded-card border border-border px-5 py-4">
+          <GuestJoinPanel token={token} payerName={view.payerName} signedIn={signedIn} />
+        </div>
+      ) : null}
+
       <p className="text-center text-xs text-pretty text-muted-foreground">
-        {view.payerName} te mandó este link desde Kibo, una app para llevar tus gastos y las
-        cuentas con amigos. Kibo no cobra ni mueve dinero.
+        Kibo es una app para llevar tus gastos y las cuentas con amigos. No cobra ni mueve dinero.
       </p>
     </main>
   );
