@@ -174,6 +174,14 @@ export function TransactionForm({
   const [otherDate, setOtherDate] = useState(false);
   const [ticketOpen, setTicketOpen] = useState(false);
   const [ticketState, setTicketState] = useState<TicketSplitState | null>(null);
+  // La hoja queda montada al cerrarla, así no se pierde lo cargado (ni la foto
+  // leída) hasta guardar el gasto o quitar el reparto. La clave la reinicia.
+  const [ticketMounted, setTicketMounted] = useState(false);
+  const [ticketKey, setTicketKey] = useState(0);
+  const openTicket = () => {
+    setTicketMounted(true);
+    setTicketOpen(true);
+  };
   // Con invitados sin cuenta (KIBO-182) se puede dividir por productos sin amigos.
   const canItemize = mode === "create" && !isDebt;
   const dateInputRef = useRef<HTMLInputElement>(null);
@@ -342,10 +350,13 @@ export function TransactionForm({
               friends={friends}
               currency={values.currency}
               disabled={loading}
-              onEdit={() => setTicketOpen(true)}
+              onEdit={openTicket}
               onRemove={() => {
                 setItemized(null);
                 setTicketState(null);
+                setTicketOpen(false);
+                setTicketMounted(false);
+                setTicketKey((key) => key + 1);
               }}
             />
           </div>
@@ -358,7 +369,7 @@ export function TransactionForm({
                 canItemize
                   ? () => {
                       updateSplit({ enabled: false });
-                      setTicketOpen(true);
+                      openTicket();
                     }
                   : undefined
               }
@@ -396,9 +407,10 @@ export function TransactionForm({
         ) : null}
       </Card>
 
-      {ticketOpen ? (
+      {ticketMounted ? (
         <TicketSplitSheet
-          open
+          key={ticketKey}
+          open={ticketOpen}
           onClose={() => setTicketOpen(false)}
           friends={friends}
           currency={values.currency}
