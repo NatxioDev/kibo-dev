@@ -16,6 +16,8 @@ import type { TransactionWithRelations } from "@/features/transactions/types";
 type TransactionDetailProps = {
   transaction: TransactionWithRelations;
   sharedNotice?: string | null;
+  /** Lleva al detalle del gasto compartido: reparto, invitados y sus links. */
+  sharedHref?: string | null;
   deleteDescription?: string;
 };
 
@@ -33,6 +35,7 @@ function DetailRow({ label, value }: { label: string; value: string }) {
 export function TransactionDetail({
   transaction,
   sharedNotice = null,
+  sharedHref = null,
   deleteDescription,
 }: TransactionDetailProps) {
   const router = useRouter();
@@ -88,7 +91,14 @@ export function TransactionDetail({
 
       {sharedNotice ? (
         <Reveal>
-          <Card className="px-5 py-4 text-sm text-pretty text-foreground">{sharedNotice}</Card>
+          <Card className="flex flex-col gap-3 px-5 py-4 text-sm text-pretty text-foreground">
+            <p>{sharedNotice}</p>
+            {sharedHref ? (
+              <Button href={sharedHref} variant="secondary" size="sm" className="self-start">
+                Ver el reparto
+              </Button>
+            ) : null}
+          </Card>
         </Reveal>
       ) : null}
 

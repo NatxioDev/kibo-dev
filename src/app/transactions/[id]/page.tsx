@@ -52,6 +52,7 @@ export default async function TransactionDetailPage({
       <TransactionDetail
         transaction={result.data}
         sharedNotice={sharedNotice}
+        sharedHref={shared ? `/friends/expenses/${shared.expenseId}` : null}
         deleteDescription={deleteDescription}
       />
       {shared && !shared.isPayer ? (
