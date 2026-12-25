@@ -179,7 +179,9 @@ export function TicketSplitSheet({
   const cameraRef = useRef<HTMLInputElement>(null);
   const galleryRef = useRef<HTMLInputElement>(null);
 
+  // Se pide al abrir: la hoja queda montada entre aperturas para no perder lo cargado.
   useEffect(() => {
+    if (!open) return;
     let cancelled = false;
     void getCaptureQuotaAction().then((result) => {
       if (!cancelled && result.success) setQuota(result.data);
@@ -187,7 +189,7 @@ export function TicketSplitSheet({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [open]);
   const [query, setQuery] = useState("");
 
   const inputs = useMemo(() => toInputs(lines), [lines]);
@@ -388,7 +390,7 @@ export function TicketSplitSheet({
 
   // Mientras el link está abierto en pantalla, se ve en vivo quién marcó.
   useEffect(() => {
-    if (!linkOpen || !claimLink) return;
+    if (!open || !linkOpen || !claimLink) return;
     let cancelled = false;
     const load = async () => {
       const result = await getPayerClaimSessionAction(claimLink.id);
@@ -400,7 +402,7 @@ export function TicketSplitSheet({
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [linkOpen, claimLink]);
+  }, [open, linkOpen, claimLink]);
 
   const claimUrl =
     claimLink && typeof window !== "undefined"
