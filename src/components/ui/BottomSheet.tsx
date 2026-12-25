@@ -1,6 +1,11 @@
 "use client";
 
-import { AnimatePresence, motion, type PanInfo } from "motion/react";
+import {
+  AnimatePresence,
+  motion,
+  useDragControls,
+  type PanInfo,
+} from "motion/react";
 import {
   useEffect,
   useId,
@@ -37,6 +42,8 @@ export function BottomSheet({
   const panelRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const onCloseRef = useRef(onClose);
+  // Solo se arrastra desde el encabezado: así deslizar la lista no cierra la hoja.
+  const dragControls = useDragControls();
 
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -116,11 +123,16 @@ export function BottomSheet({
               exit={{ opacity: 0, y: 32 }}
               transition={{ type: "spring", stiffness: 380, damping: 32 }}
               drag="y"
+              dragControls={dragControls}
+              dragListener={false}
               dragConstraints={{ top: 0, bottom: 0 }}
               dragElastic={{ top: 0.04, bottom: 0.55 }}
               onDragEnd={handleDragEnd}
             >
-              <div className="flex shrink-0 flex-col gap-1 px-5 pt-3 pb-3">
+              <div
+                className="flex shrink-0 touch-none flex-col gap-1 px-5 pt-3 pb-3 select-none"
+                onPointerDown={(event) => dragControls.start(event)}
+              >
                 <div
                   aria-hidden
                   className="mx-auto mb-2 h-1 w-10 rounded-full bg-track"
@@ -168,7 +180,7 @@ export function BottomSheet({
                 </div>
               </div>
 
-              <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-3">
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-3">
                 {children}
               </div>
 
