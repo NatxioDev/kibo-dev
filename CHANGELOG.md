@@ -1,3 +1,10 @@
+## [1.1.1](https://github.com/NatxioDev/kibo-dev/compare/v1.1.0...v1.1.1) (2026-12-25)
+
+### Bug Fixes
+
+* **splits:** cleaner guest link page without the app top bar ([58e3928](https://github.com/NatxioDev/kibo-dev/commit/58e3928ebbf9f529906fa88900ea0414c97aa0e5))
+* **splits:** keep ticket split sheet open while scrolling and keep its draft ([2f5ee9b](https://github.com/NatxioDev/kibo-dev/commit/2f5ee9b9d2621ef28d32ea6d5378c6e5b1a0c96e))
+
 ## [1.1.0](https://github.com/NatxioDev/kibo-dev/compare/v1.0.1...v1.1.0) (2026-12-23)
 
 ### Features
