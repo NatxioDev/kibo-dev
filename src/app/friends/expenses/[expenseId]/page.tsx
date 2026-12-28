@@ -90,7 +90,7 @@ export default async function SharedExpensePage({ params }: SharedExpensePagePro
           back={
             isDebtor
               ? { href: `/friends/${detail.payer.id}`, label: payerName }
-              : { href: "/friends", label: "Amigos" }
+              : { href: "/friends/expenses", label: "Gastos compartidos" }
           }
           title={title}
           description={formatTransactionDate(detail.date)}
