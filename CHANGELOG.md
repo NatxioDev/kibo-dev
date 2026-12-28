@@ -1,3 +1,9 @@
+## [1.1.2](https://github.com/NatxioDev/kibo-dev/compare/v1.1.1...v1.1.2) (2026-12-28)
+
+### Bug Fixes
+
+* **splits:** reach the shared expense detail from the transaction and the expenses list ([9b9de92](https://github.com/NatxioDev/kibo-dev/commit/9b9de92cd13b5253fd38484e0b2c981ebb7bf934))
+
 ## [1.1.1](https://github.com/NatxioDev/kibo-dev/compare/v1.1.0...v1.1.1) (2026-12-25)
 
 ### Bug Fixes
