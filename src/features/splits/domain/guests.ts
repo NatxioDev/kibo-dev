@@ -29,6 +29,8 @@ export type ExpenseGuest = {
   linkExpiresAt: string;
   reportedPaidAt: string | null;
   paidAt: string | null;
+  /** Cuenta de Kibo con la que el invitado reclamó su parte, si lo hizo. */
+  claimedBy: string | null;
 };
 
 /** Lo que ve el invitado en su link, sin sesión. */

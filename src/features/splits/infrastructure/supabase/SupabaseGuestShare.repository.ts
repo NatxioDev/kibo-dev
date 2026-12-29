@@ -22,6 +22,7 @@ type GuestRow = {
   link_expires_at: string;
   reported_paid_at: string | null;
   paid_at: string | null;
+  claimed_by?: string | null;
 };
 
 type GuestViewRow = {
@@ -69,6 +70,7 @@ export class SupabaseGuestShareRepository {
         linkExpiresAt: row.link_expires_at,
         reportedPaidAt: row.reported_paid_at,
         paidAt: row.paid_at,
+        claimedBy: row.claimed_by ?? null,
       })),
     };
   }

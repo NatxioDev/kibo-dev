@@ -2,6 +2,7 @@ import type { CurrencyCode } from "@/core/domain/value-objects";
 import type {
   AttentionShare,
   ExpenseEditContext,
+  ExpenseItemsSnapshot,
   FriendSplitDetail,
   HomeDebtSummary,
   PendingPayment,
@@ -74,4 +75,8 @@ export interface SplitRepository {
   shareDetail(
     expenseId: string,
   ): Promise<ServiceResult<SharedExpenseDetail>>;
+  /** Partes, productos y ajustes de un gasto, para "Quién consumió qué". */
+  expenseItems(
+    expenseId: string,
+  ): Promise<ServiceResult<ExpenseItemsSnapshot>>;
 }
