@@ -2,6 +2,7 @@ import type { CurrencyCode } from "@/core/domain/value-objects";
 import type { FriendProfile } from "@/features/friends/domain/models/Friendship";
 import type { ServiceResult } from "@/core/domain/ServiceResult";
 import type { DraftGuest } from "@/features/splits/domain/guests";
+import type { AdjustmentKind } from "@/features/splits/domain/itemizedSplit";
 
 export type { ServiceResult };
 
@@ -96,6 +97,22 @@ export type SharedExpenseDetail = {
   categoryNameSnapshot: string | null;
   shareStatus: ShareStatus;
   expenseStatus: ExpenseStatus;
+};
+
+/**
+ * Partes, productos y ajustes guardados de un gasto, para "Quién consumió qué".
+ * Los invitados sin cuenta se leen aparte (SupabaseGuestShareRepository).
+ */
+export type ExpenseItemsSnapshot = {
+  shares: { userId: string; profile: FriendProfile; amount: number; consumes: boolean }[];
+  items: {
+    id: string;
+    name: string;
+    quantity: number;
+    lineTotal: number;
+    claims: { userId?: string; guestId?: string; weight: number }[];
+  }[];
+  adjustments: { kind: AdjustmentKind; isPercent: boolean; value: number }[];
 };
 
 export type AttentionShare = {

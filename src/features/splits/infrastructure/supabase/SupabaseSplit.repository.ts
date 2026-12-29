@@ -6,6 +6,7 @@ import type { FriendProfile } from "@/features/friends/domain/models/Friendship"
 import type {
   AttentionShare,
   ExpenseEditContext,
+  ExpenseItemsSnapshot,
   ExpenseStatus,
   FriendSplitDetail,
   HistoryEvent,
@@ -1087,6 +1088,81 @@ export class SupabaseSplitRepository implements SplitRepository {
         categoryNameSnapshot: share.categoryNameSnapshot,
         shareStatus: share.status,
         expenseStatus: share.expenseStatus,
+      },
+    };
+  }
+
+  async expenseItems(
+    expenseId: string,
+  ): Promise<ServiceResult<ExpenseItemsSnapshot>> {
+    const [sharesResult, itemsResult, adjustmentsResult] = await Promise.all([
+      this.supabase
+        .from("shared_expense_shares")
+        .select("user_id, amount, consumes, created_at")
+        .eq("shared_expense_id", expenseId)
+        .neq("status", "voided")
+        .order("created_at", { ascending: true }),
+      this.supabase
+        .from("shared_expense_items")
+        .select(
+          `
+            id, position, name, quantity, line_total,
+            claims:shared_expense_item_claims ( user_id, weight ),
+            guest_claims:shared_expense_guest_item_claims ( guest_id, weight )
+          `,
+        )
+        .eq("shared_expense_id", expenseId)
+        .order("position", { ascending: true }),
+      this.supabase
+        .from("shared_expense_adjustments")
+        .select("kind, is_percent, value, position")
+        .eq("shared_expense_id", expenseId)
+        .order("position", { ascending: true }),
+    ]);
+    if (sharesResult.error) return fail(sharesResult.error);
+    if (itemsResult.error) return fail(itemsResult.error);
+    if (adjustmentsResult.error) return fail(adjustmentsResult.error);
+
+    const shareRows = sharesResult.data ?? [];
+    const profiles = await this.loadProfiles(shareRows.map((row) => row.user_id));
+    if (!profiles.success) return profiles;
+
+    type ItemRow = {
+      id: string;
+      name: string;
+      quantity: number | string;
+      line_total: number | string;
+      claims: { user_id: string; weight: number }[] | null;
+      guest_claims: { guest_id: string; weight: number }[] | null;
+    };
+
+    return {
+      success: true,
+      data: {
+        shares: shareRows.map((row) => ({
+          userId: row.user_id,
+          profile: profiles.data[row.user_id] ?? emptyProfile(row.user_id),
+          amount: asNumber(row.amount),
+          consumes: row.consumes,
+        })),
+        items: ((itemsResult.data ?? []) as unknown as ItemRow[]).map((row) => ({
+          id: row.id,
+          name: row.name,
+          quantity: asNumber(row.quantity),
+          lineTotal: asNumber(row.line_total),
+          claims: [
+            ...(row.claims ?? []).map((claim) => ({ userId: claim.user_id, weight: claim.weight })),
+            ...(row.guest_claims ?? []).map((claim) => ({
+              guestId: claim.guest_id,
+              weight: claim.weight,
+            })),
+          ],
+        })),
+        adjustments: (adjustmentsResult.data ?? []).map((row) => ({
+          kind: row.kind as ExpenseItemsSnapshot["adjustments"][number]["kind"],
+          isPercent: row.is_percent,
+          value: row.value,
+        })),
       },
     };
   }
