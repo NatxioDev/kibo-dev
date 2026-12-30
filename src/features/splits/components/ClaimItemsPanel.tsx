@@ -10,6 +10,7 @@ import {
 } from "@/features/splits/actions/claimSession.action";
 import {
   unitsMarkedByOthers,
+  unitsShareCents,
   type ClaimSessionItem,
   type ClaimSessionView,
 } from "@/features/splits/domain/claimSession";
@@ -99,7 +100,9 @@ export function ClaimItemsPanel({ token, initial }: ClaimItemsPanelProps) {
       view.items.reduce((sum, item) => {
         const units = mine[item.id] ?? 0;
         if (!units) return sum;
-        if (countsUnits(item.quantity)) return sum + toCents(item.unitPrice) * units;
+        if (countsUnits(item.quantity)) {
+          return sum + unitsShareCents(item, units, unitsMarkedByOthers(item, personId ?? ""));
+        }
         // Compartido: se divide entre quienes lo marcaron.
         const others = item.marks.filter((mark) => mark.personId !== personId).length;
         return sum + Math.round(toCents(item.lineTotal) / (others + 1));
@@ -203,12 +206,16 @@ export function ClaimItemsPanel({ token, initial }: ClaimItemsPanelProps) {
             .map((mark) => view.people.find((who) => who.id === mark.personId)?.name)
             .filter(Boolean)
             .join(", ");
+          const marked = othersUnits + units;
           const hint = counted
-            ? `${money(item.unitPrice)} c/u · quedan ${Math.max(item.quantity - othersUnits - units, 0)} de ${item.quantity}`
+            ? marked > item.quantity
+              ? `${item.quantity} en total · se comparte entre quienes marcaron`
+              : `${money(item.unitPrice)} c/u · quedan ${item.quantity - marked} de ${item.quantity}`
             : othersNames
               ? `También ${othersNames}`
               : money(item.lineTotal);
-          const max = counted ? Math.max(item.quantity - othersUnits, 0) : 1;
+          // Si ya marcaron todas, igual puedes sumarte: se comparte (2 jarras entre 3).
+          const max = counted ? item.quantity : 1;
           return (
             <li key={item.id} className="flex min-h-14 items-center gap-3 px-4 py-2">
               {counted ? null : (

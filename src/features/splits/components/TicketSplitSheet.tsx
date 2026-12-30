@@ -20,8 +20,11 @@ import { computeItemizedSplit, lineTotalCents } from "@/features/splits/domain/i
 import { fromCents, toCents } from "@/features/splits/domain/splitAmount";
 import { alsoClaimedLabel, shortName } from "@/features/splits/domain/splitCopy";
 import {
+  assignsUnits,
   countsUnits,
+  marksAskToShare,
   PAYER_ID,
+  sharedOwners,
   toItemizedDraft,
   unitsClaimed,
   type ClaimMap,
@@ -55,6 +58,8 @@ type LineForm = {
   source: "manual" | "photo";
   /** La foto no se leyó bien en esta línea; se apaga al editarla. */
   doubtful?: boolean;
+  /** Varias unidades compartidas entre algunas personas (2 jarras entre 3). */
+  shared?: boolean;
 };
 
 /** Lo que dijo el ticket leído de la foto, para avisar si no cuadra. */
@@ -127,6 +132,7 @@ function toInputs(lines: LineForm[]): TicketLineInput[] {
       quantity: parseQuantity(line.quantity),
       unitPriceCents: toCents(Number(line.unitPrice || 0)),
       source: line.source,
+      ...(line.shared ? { shared: true } : {}),
     }))
     .filter((line) => line.name && line.quantity > 0 && lineTotalCents(line.quantity, line.unitPriceCents) > 0);
 }
@@ -348,6 +354,12 @@ export function TicketSplitSheet({
     setClaims((prev) => ({ ...prev, [lineId]: {} }));
   }
 
+  /** Cambia una línea de varias unidades entre "por unidades" y "compartida entre algunos". */
+  function setLineShared(lineId: string, shared: boolean) {
+    setLines((prev) => prev.map((line) => (line.id === lineId ? { ...line, shared } : line)));
+    setClaims((prev) => ({ ...prev, [lineId]: shared ? sharedOwners(prev[lineId]) : {} }));
+  }
+
   function goTo(next: Step) {
     setStep(next);
     setLinkOpen(false);
@@ -434,7 +446,19 @@ export function TicketSplitSheet({
   }
 
   function bringMarks() {
-    if (linkView) setClaims(marksToClaims(linkView, claims));
+    if (linkView) {
+      const next = marksToClaims(linkView, claims);
+      setClaims(next);
+      // 2 jarras y 3 marcas de una: la línea pasa a compartida entre quienes marcaron.
+      setLines((prev) =>
+        prev.map((line) => {
+          const quantity = parseQuantity(line.quantity);
+          return !line.shared && marksAskToShare(quantity, next[line.id])
+            ? { ...line, shared: true }
+            : line;
+        }),
+      );
+    }
     setLinkOpen(false);
   }
 
@@ -910,17 +934,24 @@ export function TicketSplitSheet({
             const others = otherIds.filter((id) => id !== PAYER_ID).map(nameOf);
             const youToo = otherIds.includes(PAYER_ID);
             const claimed = unitsClaimed(owners);
+            const byUnits = assignsUnits(line);
+            const canShare = countsUnits(line.quantity);
+            const ownerCount = Object.values(owners).filter((units) => units > 0).length;
             const hint =
               claimed === 0
                 ? "Entre todos"
-                : countsUnits(line.quantity)
-                  ? `Quedan ${Math.max(line.quantity - claimed, 0)} de ${line.quantity}`
-                  : otherIds.length > 0
-                    ? alsoClaimedLabel(others, youToo)
-                    : "Solo esta persona";
+                : byUnits
+                  ? claimed > line.quantity
+                    ? `Marcaron ${claimed} de ${line.quantity}`
+                    : `Quedan ${Math.max(line.quantity - claimed, 0)} de ${line.quantity}`
+                  : line.shared && ownerCount > 1
+                    ? `Compartido entre ${ownerCount}`
+                    : otherIds.length > 0
+                      ? alsoClaimedLabel(others, youToo)
+                      : "Solo esta persona";
             return (
               <li key={line.id} className="flex min-h-14 items-center gap-3 px-4 py-2">
-                {countsUnits(line.quantity) ? null : (
+                {byUnits ? null : (
                   <input
                     type="checkbox"
                     aria-label={`${line.name} para ${nameOf(person)}`}
@@ -930,16 +961,27 @@ export function TicketSplitSheet({
                   />
                 )}
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[0.9375rem] font-semibold">{line.name}</span>
+                  <span className="block truncate text-[0.9375rem] font-semibold">
+                    {canShare ? `${line.quantity} × ${line.name}` : line.name}
+                  </span>
                   <span className="block truncate text-xs text-muted-foreground">
                     {fmt(total)} · {hint}
                   </span>
+                  {canShare ? (
+                    <button
+                      type="button"
+                      onClick={() => setLineShared(line.id, !line.shared)}
+                      className="mt-0.5 rounded-sm text-xs font-semibold text-foreground underline focus-visible:ring-2 focus-visible:ring-primary/50"
+                    >
+                      {line.shared ? "Contar por unidades" : "Compartir entre algunos"}
+                    </button>
+                  ) : null}
                 </span>
-                {countsUnits(line.quantity) ? (
+                {byUnits ? (
                   <Stepper
                     label={line.name}
                     value={mine}
-                    max={line.quantity - claimed + mine}
+                    max={Math.max(mine, line.quantity - claimed + mine)}
                     onChange={(units) => setUnits(line.id, person, units)}
                   />
                 ) : null}
