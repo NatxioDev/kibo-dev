@@ -7,12 +7,22 @@ import { Reveal } from "@/components/motion/Reveal";
 import { createServerDependencies } from "@/core/infrastructure/factories/createServerDependencies";
 import { ListCategories } from "@/features/categories/application/ListCategories.application";
 import { friendName } from "@/features/friends/components/FriendRow";
+import { ExpenseBreakdownCard } from "@/features/splits/components/ExpenseBreakdownCard";
 import { GuestCollectCard } from "@/features/splits/components/GuestCollectCard";
 import { UnclassifiedInbox } from "@/features/splits/components/UnclassifiedInbox";
+import {
+  buildExpenseBreakdown,
+  type ExpenseBreakdown,
+} from "@/features/splits/domain/expenseBreakdown";
 import type { ExpenseGuest } from "@/features/splits/domain/guests";
+import { toCents } from "@/features/splits/domain/splitAmount";
 import { SupabaseGuestShareRepository } from "@/features/splits/infrastructure/supabase/SupabaseGuestShare.repository";
 import { createClient } from "@/lib/supabase/server";
-import type { AttentionShare, SharedExpenseDetail } from "@/features/splits/domain/models";
+import type {
+  AttentionShare,
+  ExpenseDependent,
+  SharedExpenseDetail,
+} from "@/features/splits/domain/models";
 import {
   formatMoneyAmount,
   formatTransactionDate,
@@ -63,13 +73,66 @@ export default async function SharedExpensePage({ params }: SharedExpensePagePro
   // Invitados sin cuenta (KIBO-182): solo quien pagó los ve.
   let guests: ExpenseGuest[] = [];
   let hasPaymentQr = false;
+  // Quién consumió qué: solo quien pagó, que es quien ve a todos (invitados incluidos).
+  let breakdown: ExpenseBreakdown | null = null;
+  let payerDisplayName = payerName;
   if (!isDebtor) {
-    const [listed, qr] = await Promise.all([
+    const [listed, qr, snapshot] = await Promise.all([
       new SupabaseGuestShareRepository(await createClient()).listForExpense(expenseId),
       paymentQrRepository.getForViewer(detail.payer.id),
+      detail.expenseStatus === "active"
+        ? splitRepository.expenseItems(expenseId)
+        : Promise.resolve(null),
     ]);
     guests = listed.success ? listed.data : [];
     hasPaymentQr = qr.success && qr.data.access && qr.data.image !== null;
+
+    if (snapshot?.success && listed.success) {
+      const me = snapshot.data.shares.find((share) => share.userId === detail.payer.id);
+      if (me) payerDisplayName = friendName(me.profile);
+      const built = buildExpenseBreakdown({
+        payerId: detail.payer.id,
+        meId: detail.payer.id,
+        totalCents: toCents(detail.totalAmount),
+        shares: snapshot.data.shares.map((share) => ({
+          userId: share.userId,
+          name: friendName(share.profile),
+          amountCents: toCents(share.amount),
+          consumes: share.consumes,
+        })),
+        guests: guests.map((guest) => ({
+          id: guest.id,
+          name: guest.name,
+          amountCents: toCents(guest.amount),
+          status: guest.status,
+          claimedBy: guest.claimedBy,
+        })),
+        items: snapshot.data.items.map((item) => ({
+          id: item.id,
+          name: item.name,
+          quantity: item.quantity,
+          lineTotalCents: toCents(item.lineTotal),
+          claims: item.claims,
+        })),
+        adjustments: snapshot.data.adjustments,
+        dependents: snapshot.data.dependents.map((dependent) => ({
+          id: dependent.id,
+          name: dependent.name,
+          amountCents: toCents(dependent.amount),
+          responsibleUserId: dependent.responsibleUserId,
+          responsibleGuestId: dependent.responsibleGuestId,
+        })),
+      });
+      // Con una sola persona no hay nada que repartir ni mandar.
+      breakdown = built.people.length > 1 ? built : null;
+    }
+  }
+
+  // Niños a cargo de quien mira (quien pagó los ve en el resumen).
+  let myDependents: ExpenseDependent[] = [];
+  if (isDebtor) {
+    const listed = await splitRepository.expenseDependents(expenseId);
+    myDependents = listed.success ? listed.data : [];
   }
 
   let categories: Category[] = [];
@@ -119,6 +182,17 @@ export default async function SharedExpensePage({ params }: SharedExpensePagePro
             value={formatMoneyAmount(detail.myAmount, detail.currency)}
             emphasis
           />
+          {myDependents.length > 0 ? (
+            <Row
+              label="Incluye a"
+              value={myDependents
+                .map(
+                  (dependent) =>
+                    `${dependent.name} (${formatMoneyAmount(dependent.amount, detail.currency)})`,
+                )
+                .join(", ")}
+            />
+          ) : null}
           <Row
             label="Total del gasto"
             value={formatMoneyAmount(detail.totalAmount, detail.currency)}
@@ -130,6 +204,18 @@ export default async function SharedExpensePage({ params }: SharedExpensePagePro
           ) : null}
         </dl>
       </Reveal>
+
+      {breakdown ? (
+        <Reveal>
+          <ExpenseBreakdownCard
+            breakdown={breakdown}
+            title={title}
+            dateLabel={formatTransactionDate(detail.date)}
+            payerName={payerDisplayName}
+            currency={detail.currency}
+          />
+        </Reveal>
+      ) : null}
 
       {guests.length > 0 ? (
         <Reveal>

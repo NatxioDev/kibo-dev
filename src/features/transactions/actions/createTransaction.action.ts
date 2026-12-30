@@ -78,7 +78,12 @@ export async function createTransactionAction(
           amount: item.amount,
         })),
       },
-      { items: payload.items, adjustments: payload.adjustments, guests: draft.data.guests ?? [] },
+      {
+        items: payload.items,
+        adjustments: payload.adjustments,
+        dependents: payload.dependents,
+        guests: draft.data.guests ?? [],
+      },
     );
     if (!result.success) return result;
 

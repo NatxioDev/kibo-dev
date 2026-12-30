@@ -23,7 +23,12 @@ import {
   percentDraftAmounts,
   previewSplit,
   type SplitFormMode,
+  type SplitPreview,
 } from "@/features/splits/domain/splitPreview";
+import {
+  owedWithoutMyDependents,
+  reassignDependents,
+} from "@/features/splits/domain/dependents";
 import { refreshMerchantCache } from "@/features/merchants/merchantCacheStore";
 import { readOfflineSnapshot } from "@/features/offline/offlineSnapshotStore";
 import {
@@ -98,6 +103,17 @@ function equalPercentState(
 }
 
 type FieldErrors = Partial<Record<keyof FormState | "split", string>>;
+
+/** Quien pagó, en el borrador del reparto. */
+const PAYER_KEY = "me";
+
+/** Lo que te deben no incluye a los niños que están a tu cargo. */
+function withMyDependents(preview: SplitPreview, guests: DraftGuest[]): SplitPreview {
+  return {
+    ...preview,
+    owedCents: owedWithoutMyDependents(preview.owedCents, preview.friends, guests, PAYER_KEY),
+  };
+}
 
 type UseTransactionFormOptions = {
   mode: "create" | "edit" | "edit-bill";
@@ -383,13 +399,15 @@ export function useTransactionFormWithActions({
 
   function toggleFriend(id: string) {
     setSplit((prev) => {
-      const friendIds = prev.friendIds.includes(id)
+      const removing = prev.friendIds.includes(id);
+      const friendIds = removing
         ? prev.friendIds.filter((friendId) => friendId !== id)
         : [...prev.friendIds, id];
+      const guests = removing ? reassignDependents(prev.guests, id, PAYER_KEY) : prev.guests;
       if (prev.mode === "percent") {
-        return { ...prev, friendIds, ...equalPercentState(prev.payerConsumes, friendIds) };
+        return { ...prev, friendIds, guests, ...equalPercentState(prev.payerConsumes, friendIds) };
       }
-      return { ...prev, friendIds };
+      return { ...prev, friendIds, guests };
     });
     setFieldErrors((prev) => ({ ...prev, split: undefined }));
   }
@@ -418,6 +436,38 @@ export function useTransactionFormWithActions({
     setFieldErrors((prev) => ({ ...prev, split: undefined }));
   }
 
+  /** Suma un niño a cargo; al principio paga por él quien pagó. */
+  function addDependent(rawName: string) {
+    setSplit((prev) => {
+      const name = normalizeGuestName(rawName);
+      const taken = new Set(prev.guests.map((guest) => guest.name.toLowerCase()));
+      if (!name || taken.has(name.toLowerCase()) || prev.friendIds.length >= 30) return prev;
+      const kid: DraftGuest = {
+        id: guestIdFor(crypto.randomUUID().slice(0, 8)),
+        name,
+        responsibleId: PAYER_KEY,
+      };
+      const friendIds = [...prev.friendIds, kid.id];
+      const next = { ...prev, enabled: true, guests: [...prev.guests, kid], friendIds };
+      if (prev.mode === "percent") {
+        return { ...next, ...equalPercentState(prev.payerConsumes, friendIds) };
+      }
+      return next;
+    });
+    setFieldErrors((prev) => ({ ...prev, split: undefined }));
+  }
+
+  /** Cambia quién paga por un niño: "me", un amigo o un invitado del reparto. */
+  function setDependentOwner(kidId: string, ownerId: string) {
+    setSplit((prev) => ({
+      ...prev,
+      guests: prev.guests.map((guest) =>
+        guest.id === kidId ? { ...guest, responsibleId: ownerId } : guest,
+      ),
+    }));
+    setFieldErrors((prev) => ({ ...prev, split: undefined }));
+  }
+
   function removeGuest(id: string) {
     setSplit((prev) => {
       const friendIds = prev.friendIds.filter((item) => item !== id);
@@ -425,7 +475,11 @@ export function useTransactionFormWithActions({
       delete friendAmounts[id];
       const next = {
         ...prev,
-        guests: prev.guests.filter((guest) => guest.id !== id),
+        guests: reassignDependents(
+          prev.guests.filter((guest) => guest.id !== id),
+          id,
+          PAYER_KEY,
+        ),
         friendIds,
         friendAmounts,
       };
@@ -643,11 +697,16 @@ export function useTransactionFormWithActions({
     updateField,
     selectAccount,
     split,
-    splitPreview: previewSplit({ ...split, totalAmount: Number(values.amount) }),
+    splitPreview: withMyDependents(
+      previewSplit({ ...split, totalAmount: Number(values.amount) }),
+      split.guests,
+    ),
     updateSplit,
     changeSplitMode,
     toggleFriend,
     addGuests,
+    addDependent,
+    setDependentOwner,
     removeGuest,
     setFriendAmount,
     setFriendPercent,

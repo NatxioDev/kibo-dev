@@ -1,4 +1,10 @@
 import type { CurrencyCode } from "@/core/domain/value-objects";
+import {
+  dependentOwners,
+  foldDependentCents,
+  responsibleFor,
+  type ResolvedDependent,
+} from "@/features/splits/domain/dependents";
 import { isGuestId, normalizeGuestName } from "@/features/splits/domain/guests";
 import type { ResolvedSplit, SplitDraft } from "@/features/splits/domain/models";
 import {
@@ -7,6 +13,9 @@ import {
   splitEqual,
   toCents,
 } from "@/features/splits/domain/splitAmount";
+
+/** Quien pagó, en el borrador del formulario. */
+const PAYER_KEY = "me";
 
 type ResolveInput = {
   totalAmount: number;
@@ -99,6 +108,44 @@ export function resolveSplitDraft(
     };
   }
 
+  // Niños a cargo: su parte se suma a la del adulto que paga por ellos.
+  const deps = dependentOwners(input.draft.guests, friendIds, PAYER_KEY);
+  if (!deps.ok) return { ok: false, error: deps.error };
+  const dependents: ResolvedDependent[] = [];
+  let payerConsumes = input.draft.payerConsumes;
+  if (deps.owners.size > 0) {
+    const cents = new Map<string, number>([
+      [PAYER_KEY, toCents(payerAmount)],
+      ...participants.map((item) => [item.userId, toCents(item.amount)] as [string, number]),
+    ]);
+    const folded = foldDependentCents(cents, deps.owners);
+    const savedGuestIds = participants
+      .map((item) => item.userId)
+      .filter((id) => isGuestId(id) && !deps.owners.has(id));
+    for (const [kid, owner] of deps.owners) {
+      const responsible = responsibleFor(owner, PAYER_KEY, savedGuestIds);
+      if (!responsible) {
+        return { ok: false, error: `Elige quién paga por ${guestNames.get(kid) ?? "el niño"}.` };
+      }
+      dependents.push({
+        name: guestNames.get(kid) ?? "",
+        amount: fromCents(cents.get(kid) ?? 0),
+        responsible,
+      });
+    }
+    payerAmount = fromCents(folded.get(PAYER_KEY) ?? 0);
+    payerConsumes = payerConsumes || toCents(payerAmount) > 0;
+    participants = participants
+      .filter((item) => !deps.owners.has(item.userId))
+      .map((item) => ({ ...item, amount: fromCents(folded.get(item.userId) ?? 0) }));
+    if (participants.length === 0) {
+      return {
+        ok: false,
+        error: "Con solo tus niños no hay nada que dividir. Suma a alguien más.",
+      };
+    }
+  }
+
   return {
     ok: true,
     split: {
@@ -107,7 +154,7 @@ export function resolveSplitDraft(
       date: input.date,
       merchant: input.merchant,
       description: input.description,
-      payerConsumes: input.draft.payerConsumes,
+      payerConsumes,
       payerAmount,
       categoryId: input.categoryId,
       paymentMethodId: input.paymentMethodId,
@@ -115,6 +162,7 @@ export function resolveSplitDraft(
       guests: participants
         .filter((item) => isGuestId(item.userId))
         .map((item) => ({ name: guestNames.get(item.userId) ?? "", amount: item.amount })),
+      ...(dependents.length > 0 ? { dependents } : {}),
     },
   };
 }

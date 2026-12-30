@@ -11,11 +11,14 @@ import type { FriendProfile } from "@/features/friends/domain/models/Friendship"
 import { ProfileAvatar } from "@/features/profile/components/ProfileAvatar";
 import type { ItemizedDraft } from "@/features/splits/domain/itemizedPayload";
 import {
+  type DraftGuest,
   guestIdFor,
   isGuestId,
+  normalizeGuestName,
   parseGuestNames,
-  type DraftGuest,
 } from "@/features/splits/domain/guests";
+import { isDependent, reassignDependents } from "@/features/splits/domain/dependents";
+import { DependentsSection } from "@/features/splits/components/DependentsSection";
 import { computeItemizedSplit, lineTotalCents } from "@/features/splits/domain/itemizedSplit";
 import { fromCents, toCents } from "@/features/splits/domain/splitAmount";
 import { alsoClaimedLabel, shortName } from "@/features/splits/domain/splitCopy";
@@ -312,7 +315,9 @@ export function TicketSplitSheet({
       }
       setClaims(next);
       if (person === id) setPerson(PAYER_ID);
-      if (isGuestId(id)) setGuests(guests.filter((guest) => guest.id !== id));
+      // Los niños que estaban a su cargo pasan a ti.
+      const rest = isGuestId(id) ? guests.filter((guest) => guest.id !== id) : guests;
+      setGuests(reassignDependents(rest, id, PAYER_ID));
       return;
     }
     if (friendIds.length < 29) setFriendIds([...friendIds, id]);
@@ -333,6 +338,22 @@ export function TicketSplitSheet({
     }));
     setGuests([...guests, ...added]);
     setFriendIds([...friendIds, ...added.map((guest) => guest.id)]);
+  }
+
+  /** Niño a cargo: consume como uno más; al principio paga por él quien pagó. */
+  function addDependent(raw: string) {
+    const name = normalizeGuestName(raw);
+    if (!name || friendIds.length >= 29) return;
+    if (guests.some((guest) => guest.name.toLowerCase() === name.toLowerCase())) return;
+    const kid = { id: guestIdFor(crypto.randomUUID().slice(0, 8)), name, responsibleId: PAYER_ID };
+    setGuests([...guests, kid]);
+    setFriendIds([...friendIds, kid.id]);
+  }
+
+  function setDependentOwner(kidId: string, ownerId: string) {
+    setGuests(
+      guests.map((guest) => (guest.id === kidId ? { ...guest, responsibleId: ownerId } : guest)),
+    );
   }
 
   function setUnits(lineId: string, who: string, units: number) {
@@ -701,9 +722,9 @@ export function TicketSplitSheet({
           <h3 id="ticket-guests" className="text-sm font-semibold text-foreground">
             Sin Kibo
           </h3>
-          {guests.length > 0 ? (
+          {guests.some((guest) => !isDependent(guest)) ? (
             <ul aria-label="Invitados sin cuenta" className="flex flex-wrap gap-2">
-              {guests.map((guest) => (
+              {guests.filter((guest) => !isDependent(guest)).map((guest) => (
                 <li key={guest.id} className="max-w-full">
                   <Chip
                     selected
@@ -757,6 +778,19 @@ export function TicketSplitSheet({
             para cada uno con lo que te debe.
           </p>
         </section>
+        <DependentsSection
+          kids={guests.filter(isDependent)}
+          owners={[
+            { id: PAYER_ID, name: "Tú" },
+            ...friendIds
+              .filter((id) => !guests.some((guest) => guest.id === id && isDependent(guest)))
+              .map((id) => ({ id, name: nameOf(id) })),
+          ]}
+          onAdd={addDependent}
+          onRemove={toggleFriend}
+          onOwnerChange={setDependentOwner}
+          full={people.length >= 30}
+        />
       </div>
     );
     footer = (

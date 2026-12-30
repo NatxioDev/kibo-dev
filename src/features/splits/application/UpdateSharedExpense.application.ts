@@ -43,6 +43,12 @@ export class UpdateSharedExpense {
       draft,
     });
     if (!resolved.ok) return { success: false, error: resolved.error };
+    if (resolved.split.dependents && resolved.split.dependents.length > 0) {
+      return {
+        success: false,
+        error: "Por ahora los niños a cargo se suman al crear el gasto, no al editarlo.",
+      };
+    }
 
     if (sameSplitAmounts(current.data, resolved.split)) {
       const details = await this.splitRepository.updateExpenseDetails(expenseId, {

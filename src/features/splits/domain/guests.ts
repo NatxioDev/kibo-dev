@@ -9,7 +9,15 @@ export const GUEST_ID_PREFIX = "guest:";
 export const GUEST_NAME_MAX = 40;
 export const GUEST_ID_PATTERN = /^guest:[A-Za-z0-9-]{1,40}$/;
 
-export type DraftGuest = { id: string; name: string };
+export type DraftGuest = {
+  id: string;
+  name: string;
+  /**
+   * Solo niños a cargo: quién paga por él ("me", el id de un amigo o
+   * "guest:..." de un invitado). Su parte se suma a la de ese adulto.
+   */
+  responsibleId?: string;
+};
 
 export type GuestStatus =
   | "pending"
@@ -29,6 +37,8 @@ export type ExpenseGuest = {
   linkExpiresAt: string;
   reportedPaidAt: string | null;
   paidAt: string | null;
+  /** Cuenta de Kibo con la que el invitado reclamó su parte, si lo hizo. */
+  claimedBy: string | null;
 };
 
 /** Lo que ve el invitado en su link, sin sesión. */
@@ -41,6 +51,8 @@ export type GuestView = {
   merchant: string | null;
   date: string;
   showPaymentQr: boolean;
+  /** Niños a cargo del invitado: su parte ya está en `amount`. */
+  dependents: { name: string; amount: number }[];
 };
 
 export function isGuestId(id: string): boolean {

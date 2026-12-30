@@ -12,7 +12,9 @@ export class CreateSharedExpense {
 
   executeItemized(
     split: ResolvedSplit,
-    detail: Pick<ItemizedSharePayload, "items" | "adjustments"> & { guests?: DraftGuest[] },
+    detail: Pick<ItemizedSharePayload, "items" | "adjustments" | "dependents"> & {
+      guests?: DraftGuest[];
+    },
   ): Promise<ServiceResult<SplitWriteResult>> {
     return this.splitRepository.createItemizedExpense(split, detail);
   }

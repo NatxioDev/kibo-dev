@@ -121,6 +121,8 @@ export function TransactionForm({
     changeSplitMode,
     toggleFriend,
     addGuests,
+    addDependent,
+    setDependentOwner,
     removeGuest,
     setFriendAmount,
     setFriendPercent,
@@ -386,6 +388,8 @@ export function TransactionForm({
               onToggleFriend={toggleFriend}
               guests={split.guests}
               onAddGuests={addGuests}
+              onAddDependent={mode === "create" ? addDependent : undefined}
+              onDependentOwnerChange={setDependentOwner}
               onRemoveGuest={removeGuest}
               payerAmount={split.payerAmount}
               onPayerAmount={(payerAmount) => updateSplit({ payerAmount })}
