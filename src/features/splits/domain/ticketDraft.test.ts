@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { computeItemizedSplit } from "./itemizedSplit";
-import { lineWeights, toItemizedDraft, type TicketLineInput } from "./ticketDraft";
+import {
+  assignsUnits,
+  lineWeights,
+  marksAskToShare,
+  sharedOwners,
+  toItemizedDraft,
+  type TicketLineInput,
+} from "./ticketDraft";
 
 const people = ["me", "ana", "beto"];
 const beers: TicketLineInput = { id: "b", name: "Cerveza", quantity: 6, unitPriceCents: 2800, source: "manual" };
@@ -81,5 +88,52 @@ describe("toItemizedDraft", () => {
   it("sin propina no agrega ajustes", () => {
     const draft = toItemizedDraft({ lines: [beers], claims: {}, friendIds: ["ana"], tip: { kind: "none" } });
     expect(draft.adjustments).toEqual([]);
+  });
+});
+
+describe("líneas compartidas entre algunos", () => {
+  const jugs: TicketLineInput = { id: "j", name: "Jarra de jugo", quantity: 2, unitPriceCents: 3000, source: "manual" };
+
+  it("2 jarras entre 3 personas: una parte igual para cada una", () => {
+    const shared = { ...jugs, shared: true };
+    const crowd = ["me", "ana", "beto", "caro"];
+    const weights = lineWeights(shared, { me: 1, ana: 1, beto: 1 }, crowd);
+    expect(weights).toEqual([
+      { participantId: "me", weight: 1 },
+      { participantId: "ana", weight: 1 },
+      { participantId: "beto", weight: 1 },
+    ]);
+    const result = computeItemizedSplit({
+      payerId: "me",
+      participantIds: crowd,
+      lines: [{ id: "j", totalCents: 6000, claims: weights }],
+    });
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data.participants.map((p) => p.totalCents)).toEqual([2000, 2000, 2000, 0]);
+  });
+
+  it("assignsUnits deja de contar unidades en una línea compartida", () => {
+    expect(assignsUnits(jugs)).toBe(true);
+    expect(assignsUnits({ ...jugs, shared: true })).toBe(false);
+    expect(assignsUnits({ ...jugs, quantity: 1 })).toBe(false);
+  });
+
+  it("sharedOwners deja a cada uno marcado una vez", () => {
+    expect(sharedOwners({ ana: 2, beto: 0, me: 1 })).toEqual({ ana: 1, me: 1 });
+  });
+
+  it("marksAskToShare: más marcas de una que unidades", () => {
+    expect(marksAskToShare(2, { ana: 1, beto: 1, me: 1 })).toBe(true);
+    expect(marksAskToShare(2, { ana: 1, beto: 1 })).toBe(false);
+    expect(marksAskToShare(2, { ana: 2, beto: 1 })).toBe(false);
+    expect(marksAskToShare(1, { ana: 1, beto: 1 })).toBe(false);
+  });
+
+  it("si desde el link marcaron de más, se reparte en proporción", () => {
+    expect(lineWeights(jugs, { ana: 2, beto: 1 }, ["me", "ana", "beto"])).toEqual([
+      { participantId: "ana", weight: 2 },
+      { participantId: "beto", weight: 1 },
+    ]);
   });
 });

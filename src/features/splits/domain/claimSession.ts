@@ -68,3 +68,19 @@ export function markedCount(view: ClaimSessionView): { marked: number; total: nu
   const others = view.people.filter((person) => !person.isPayer);
   return { marked: others.filter((person) => person.marked).length, total: others.length };
 }
+
+/**
+ * Cuánto pone una persona por un producto de varias unidades. Si entre todos
+ * marcaron más unidades de las que hay (2 jarras, 3 marcas), se comparte en
+ * proporción a lo marcado.
+ */
+export function unitsShareCents(
+  item: Pick<ClaimSessionItem, "quantity" | "unitPrice" | "lineTotal">,
+  units: number,
+  othersUnits: number,
+): number {
+  if (units <= 0) return 0;
+  const marked = units + othersUnits;
+  if (marked <= item.quantity) return Math.round(item.unitPrice * 100) * units;
+  return Math.round((Math.round(item.lineTotal * 100) * units) / marked);
+}
