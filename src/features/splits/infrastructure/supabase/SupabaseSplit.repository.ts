@@ -5,6 +5,7 @@ import { CURRENCY_CODES, type CurrencyCode } from "@/core/domain/value-objects";
 import type { FriendProfile } from "@/features/friends/domain/models/Friendship";
 import type {
   AttentionShare,
+  ExpenseDependent,
   ExpenseEditContext,
   ExpenseItemsSnapshot,
   ExpenseStatus,
@@ -27,6 +28,10 @@ import type {
 import type { SplitRepository } from "@/features/splits/domain/Split.repository";
 import type { ItemizedSharePayload } from "@/features/splits/domain/itemizedPayload";
 import { isGuestId, type DraftGuest } from "@/features/splits/domain/guests";
+import {
+  dependentsRpcPayload,
+  type ResolvedDependent,
+} from "@/features/splits/domain/dependents";
 import {
   pairBalance,
   type BalanceEntry,
@@ -106,6 +111,22 @@ type Graph = {
   settlements: SettlementRow[];
   profiles: Map<string, FriendProfile>;
 };
+
+function toExpenseDependent(row: {
+  id: string;
+  display_name: string;
+  amount: number | string;
+  responsible_user_id: string | null;
+  responsible_guest_id: string | null;
+}): ExpenseDependent {
+  return {
+    id: row.id,
+    name: row.display_name,
+    amount: asNumber(row.amount),
+    responsibleUserId: row.responsible_user_id,
+    responsibleGuestId: row.responsible_guest_id,
+  };
+}
 
 function asNumber(value: number | string): number {
   return typeof value === "string" ? Number(value) : value;
@@ -354,12 +375,36 @@ export class SupabaseSplitRepository implements SplitRepository {
     return { success: true, data: { me, entries, shares, settlements, profiles } };
   }
 
+  /**
+   * Llama a la función que crea el gasto. Con niños a cargo, la misma función
+   * corre dentro de create_shared_expense_with_dependents, que además los
+   * guarda, todo en una sola transacción.
+   */
+  private createRpc(
+    kind: "plain" | "guests" | "itemized" | "itemized_guests",
+    args: Record<string, unknown>,
+    dependents: ResolvedDependent[] | undefined,
+  ) {
+    const name = {
+      plain: "create_shared_expense",
+      guests: "create_shared_expense_with_guests",
+      itemized: "create_itemized_shared_expense",
+      itemized_guests: "create_itemized_shared_expense_with_guests",
+    }[kind];
+    if (!dependents || dependents.length === 0) return this.supabase.rpc(name, args);
+    return this.supabase.rpc("create_shared_expense_with_dependents", {
+      p_kind: kind,
+      p_args: args,
+      p_dependents: dependentsRpcPayload(dependents, ""),
+    });
+  }
+
   async createExpense(split: ResolvedSplit): Promise<ServiceResult<SplitWriteResult>> {
     if (split.guests && split.guests.length > 0) {
       return this.createExpenseWithGuests(split, split.guests);
     }
 
-    const { data, error } = await this.supabase.rpc("create_shared_expense", {
+    const { data, error } = await this.createRpc("plain", {
       p_total: split.totalAmount,
       p_currency: split.currency,
       p_date: split.date,
@@ -373,13 +418,14 @@ export class SupabaseSplitRepository implements SplitRepository {
         user_id: item.userId,
         amount: item.amount,
       })),
-    });
+    }, split.dependents);
 
     if (error) return fail(error);
     const payload = data as {
       expense_id: string;
       transaction_id: string | null;
       notification_ids?: string[];
+      dependent_count?: number;
     };
     return {
       success: true,
@@ -387,6 +433,7 @@ export class SupabaseSplitRepository implements SplitRepository {
         expenseId: payload.expense_id,
         transactionId: payload.transaction_id,
         notificationIds: payload.notification_ids ?? [],
+        dependentCount: payload.dependent_count ?? 0,
       },
     };
   }
@@ -396,7 +443,7 @@ export class SupabaseSplitRepository implements SplitRepository {
     split: ResolvedSplit,
     guests: { name: string; amount: number }[],
   ): Promise<ServiceResult<SplitWriteResult>> {
-    const { data, error } = await this.supabase.rpc("create_shared_expense_with_guests", {
+    const { data, error } = await this.createRpc("guests", {
       p_total: split.totalAmount,
       p_currency: split.currency,
       p_date: split.date,
@@ -411,7 +458,7 @@ export class SupabaseSplitRepository implements SplitRepository {
         amount: item.amount,
       })),
       p_guests: guests.map((guest) => ({ name: guest.name, amount: guest.amount })),
-    });
+    }, split.dependents);
 
     if (error) return fail(error);
     const payload = data as {
@@ -419,6 +466,7 @@ export class SupabaseSplitRepository implements SplitRepository {
       transaction_id: string | null;
       notification_ids?: string[];
       guests?: unknown[];
+      dependent_count?: number;
     };
     return {
       success: true,
@@ -427,13 +475,17 @@ export class SupabaseSplitRepository implements SplitRepository {
         transactionId: payload.transaction_id,
         notificationIds: payload.notification_ids ?? [],
         guestCount: payload.guests?.length ?? guests.length,
+        dependentCount: payload.dependent_count ?? 0,
       },
     };
   }
 
   async createItemizedExpense(
     split: ResolvedSplit,
-    detail: Pick<ItemizedSharePayload, "items" | "adjustments"> & { guests?: DraftGuest[] },
+    detail: Pick<ItemizedSharePayload, "items" | "adjustments"> & {
+      guests?: DraftGuest[];
+      dependents?: ResolvedDependent[];
+    },
   ): Promise<ServiceResult<SplitWriteResult>> {
     const user = await getSessionUser(this.supabase);
     if (!user) return { success: false, error: "Debes iniciar sesión." };
@@ -477,15 +529,19 @@ export class SupabaseSplitRepository implements SplitRepository {
     };
 
     const { data, error } = withGuests
-      ? await this.supabase.rpc("create_itemized_shared_expense_with_guests", {
-          ...args,
-          p_guests: guestParts.map((item) => ({
-            key: item.userId,
-            name: guestNames.get(item.userId)?.trim(),
-            amount: item.amount,
-          })),
-        })
-      : await this.supabase.rpc("create_itemized_shared_expense", args);
+      ? await this.createRpc(
+          "itemized_guests",
+          {
+            ...args,
+            p_guests: guestParts.map((item) => ({
+              key: item.userId,
+              name: guestNames.get(item.userId)?.trim(),
+              amount: item.amount,
+            })),
+          },
+          detail.dependents,
+        )
+      : await this.createRpc("itemized", args, detail.dependents);
 
     if (error) return fail(error);
     const payload = data as {
@@ -493,6 +549,7 @@ export class SupabaseSplitRepository implements SplitRepository {
       transaction_id: string | null;
       notification_ids?: string[];
       guests?: unknown[];
+      dependent_count?: number;
     };
     return {
       success: true,
@@ -501,6 +558,7 @@ export class SupabaseSplitRepository implements SplitRepository {
         transactionId: payload.transaction_id,
         notificationIds: payload.notification_ids ?? [],
         guestCount: payload.guests?.length ?? 0,
+        dependentCount: payload.dependent_count ?? 0,
       },
     };
   }
@@ -1026,6 +1084,14 @@ export class SupabaseSplitRepository implements SplitRepository {
       .map((guest) => ({ id: guest.id, name: guest.name, amount: Number(guest.amount) }));
     const hasGuests = guests.length > 0;
 
+    // Con niños a cargo el reparto también queda fijo (la base no deja cambiarlo).
+    const { count: dependentCount, error: dependentError } = await this.supabase
+      .from("shared_expense_dependents")
+      .select("id", { count: "exact", head: true })
+      .eq("shared_expense_id", expenseId);
+    if (dependentError) return fail(dependentError);
+    const hasDependents = (dependentCount ?? 0) > 0;
+
     return {
       success: true,
       data: {
@@ -1043,6 +1109,7 @@ export class SupabaseSplitRepository implements SplitRepository {
         transactionId: payerShare.transactionId,
         amountsLocked:
           hasGuests ||
+          hasDependents ||
           amountsLocked(
             graph.data,
             expenseId,
@@ -1052,7 +1119,9 @@ export class SupabaseSplitRepository implements SplitRepository {
           ),
         amountsLockedReason: hasGuests
           ? "Este gasto tiene invitados sin cuenta. Puedes cambiar la fecha, el comercio, la nota y la categoría, no el reparto."
-          : null,
+          : hasDependents
+            ? "Este gasto tiene niños a cargo. Puedes cambiar la fecha, el comercio, la nota y la categoría, no el reparto."
+            : null,
         participants,
         guests,
       },
@@ -1092,10 +1161,22 @@ export class SupabaseSplitRepository implements SplitRepository {
     };
   }
 
+  async expenseDependents(
+    expenseId: string,
+  ): Promise<ServiceResult<ExpenseDependent[]>> {
+    const { data, error } = await this.supabase
+      .from("shared_expense_dependents")
+      .select("id, display_name, amount, responsible_user_id, responsible_guest_id, position")
+      .eq("shared_expense_id", expenseId)
+      .order("position", { ascending: true });
+    if (error) return fail(error);
+    return { success: true, data: (data ?? []).map(toExpenseDependent) };
+  }
+
   async expenseItems(
     expenseId: string,
   ): Promise<ServiceResult<ExpenseItemsSnapshot>> {
-    const [sharesResult, itemsResult, adjustmentsResult] = await Promise.all([
+    const [sharesResult, itemsResult, adjustmentsResult, dependentsResult] = await Promise.all([
       this.supabase
         .from("shared_expense_shares")
         .select("user_id, amount, consumes, created_at")
@@ -1108,7 +1189,8 @@ export class SupabaseSplitRepository implements SplitRepository {
           `
             id, position, name, quantity, line_total,
             claims:shared_expense_item_claims ( user_id, weight ),
-            guest_claims:shared_expense_guest_item_claims ( guest_id, weight )
+            guest_claims:shared_expense_guest_item_claims ( guest_id, weight ),
+            dependent_claims:shared_expense_dependent_item_claims ( dependent_id, weight )
           `,
         )
         .eq("shared_expense_id", expenseId)
@@ -1118,10 +1200,16 @@ export class SupabaseSplitRepository implements SplitRepository {
         .select("kind, is_percent, value, position")
         .eq("shared_expense_id", expenseId)
         .order("position", { ascending: true }),
+      this.supabase
+        .from("shared_expense_dependents")
+        .select("id, display_name, amount, responsible_user_id, responsible_guest_id, position")
+        .eq("shared_expense_id", expenseId)
+        .order("position", { ascending: true }),
     ]);
     if (sharesResult.error) return fail(sharesResult.error);
     if (itemsResult.error) return fail(itemsResult.error);
     if (adjustmentsResult.error) return fail(adjustmentsResult.error);
+    if (dependentsResult.error) return fail(dependentsResult.error);
 
     const shareRows = sharesResult.data ?? [];
     const profiles = await this.loadProfiles(shareRows.map((row) => row.user_id));
@@ -1134,6 +1222,7 @@ export class SupabaseSplitRepository implements SplitRepository {
       line_total: number | string;
       claims: { user_id: string; weight: number }[] | null;
       guest_claims: { guest_id: string; weight: number }[] | null;
+      dependent_claims: { dependent_id: string; weight: number }[] | null;
     };
 
     return {
@@ -1156,6 +1245,10 @@ export class SupabaseSplitRepository implements SplitRepository {
               guestId: claim.guest_id,
               weight: claim.weight,
             })),
+            ...(row.dependent_claims ?? []).map((claim) => ({
+              dependentId: claim.dependent_id,
+              weight: claim.weight,
+            })),
           ],
         })),
         adjustments: (adjustmentsResult.data ?? []).map((row) => ({
@@ -1163,6 +1256,7 @@ export class SupabaseSplitRepository implements SplitRepository {
           isPercent: row.is_percent,
           value: row.value,
         })),
+        dependents: (dependentsResult.data ?? []).map(toExpenseDependent),
       },
     };
   }

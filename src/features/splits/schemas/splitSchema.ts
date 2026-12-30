@@ -7,6 +7,13 @@ const amount = z.number().nonnegative("El monto no puede ser negativo.");
 /** Un amigo (uuid) o un invitado sin cuenta ("guest:..."). */
 const splitPersonId = z.union([z.string().uuid(), z.string().regex(GUEST_ID_PATTERN)]);
 
+/** Niños a cargo: quién paga por él ("me", un amigo o un invitado). */
+const responsibleId = z.union([
+  z.literal("me"),
+  z.string().uuid(),
+  z.string().regex(GUEST_ID_PATTERN),
+]);
+
 export const splitDraftSchema = z.object({
   payerConsumes: z.boolean(),
   mode: z.enum(["equal", "custom"]),
@@ -27,6 +34,7 @@ export const splitDraftSchema = z.object({
           .trim()
           .min(1, "Cada invitado necesita un nombre.")
           .max(GUEST_NAME_MAX, `El nombre de un invitado admite hasta ${GUEST_NAME_MAX} caracteres.`),
+        responsibleId: responsibleId.optional(),
       }),
     )
     .max(30)
@@ -84,6 +92,7 @@ export const itemizedDraftSchema = z.object({
       z.object({
         id: z.string().regex(GUEST_ID_PATTERN),
         name: z.string().trim().min(1, "Cada invitado necesita un nombre.").max(GUEST_NAME_MAX),
+        responsibleId: responsibleId.optional(),
       }),
     )
     .max(30)

@@ -1,6 +1,7 @@
 import type { CurrencyCode } from "@/core/domain/value-objects";
 import type {
   AttentionShare,
+  ExpenseDependent,
   ExpenseEditContext,
   ExpenseItemsSnapshot,
   FriendSplitDetail,
@@ -23,7 +24,9 @@ export interface SplitRepository {
   /** Igual que createExpense, más el detalle por productos. "me" es quien pagó. */
   createItemizedExpense(
     split: ResolvedSplit,
-    detail: Pick<ItemizedSharePayload, "items" | "adjustments"> & { guests?: DraftGuest[] },
+    detail: Pick<ItemizedSharePayload, "items" | "adjustments" | "dependents"> & {
+      guests?: DraftGuest[];
+    },
   ): Promise<ServiceResult<SplitWriteResult>>;
   replaceExpense(
     expenseId: string,
@@ -75,6 +78,10 @@ export interface SplitRepository {
   shareDetail(
     expenseId: string,
   ): Promise<ServiceResult<SharedExpenseDetail>>;
+  /** Niños a cargo de un gasto que puede ver quien mira: todos si pagó, o los suyos. */
+  expenseDependents(
+    expenseId: string,
+  ): Promise<ServiceResult<ExpenseDependent[]>>;
   /** Partes, productos y ajustes de un gasto, para "Quién consumió qué". */
   expenseItems(
     expenseId: string,

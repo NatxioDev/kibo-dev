@@ -7,7 +7,13 @@ import {
   type ItemizedAdjustment,
   type ItemizedSplitResult,
 } from "./itemizedSplit";
-import type { DraftGuest } from "./guests";
+import {
+  dependentOwners,
+  foldDependentCents,
+  responsibleFor,
+  type ResolvedDependent,
+} from "./dependents";
+import { isGuestId, type DraftGuest } from "./guests";
 import { fromCents } from "./splitAmount";
 
 /** Una línea del ticket tal como la edita la persona. */
@@ -56,6 +62,8 @@ export type ItemizedSharePayload = {
     amount: number;
   }[];
   breakdown: ItemizedSplitResult;
+  /** Niños a cargo: su parte ya está sumada a la de su adulto en participants. */
+  dependents: ResolvedDependent[];
 };
 
 /**
@@ -78,18 +86,35 @@ export function buildItemizedPayload(
   if (!result.success) return result;
 
   const breakdown = result.data;
-  const byId = new Map(breakdown.participants.map((p) => [p.participantId, p]));
-  const payer = byId.get(draft.payerId);
-  if (!payer) return { success: false, error: "Quien pagó tiene que estar en el reparto." };
 
-  const others = breakdown.participants.filter(
-    (p) => p.participantId !== draft.payerId && p.totalCents > 0,
+  // Niños a cargo: su parte se suma a la del adulto que paga por ellos.
+  const deps = dependentOwners(draft.guests, draft.participantIds, draft.payerId);
+  if (!deps.ok) return { success: false, error: deps.error };
+  const kids = deps.owners;
+  const totals = foldDependentCents(
+    new Map(breakdown.participants.map((p) => [p.participantId, p.totalCents])),
+    kids,
   );
+
+  if (!breakdown.participants.some((p) => p.participantId === draft.payerId)) {
+    return { success: false, error: "Quien pagó tiene que estar en el reparto." };
+  }
+  const payerCents = totals.get(draft.payerId) ?? 0;
+
+  const others = draft.participantIds
+    .filter((id) => id !== draft.payerId && !kids.has(id))
+    .map((id) => ({ participantId: id, totalCents: totals.get(id) ?? 0 }))
+    .filter((p) => p.totalCents > 0);
   if (others.length === 0) {
     return { success: false, error: "Asigna algo a al menos una persona además de ti." };
   }
 
-  const inExpense = new Set([draft.payerId, ...others.map((p) => p.participantId)]);
+  const kidCents = new Map(breakdown.participants.map((p) => [p.participantId, p.totalCents]));
+  const inExpense = new Set([
+    draft.payerId,
+    ...others.map((p) => p.participantId),
+    ...[...kids.keys()].filter((kid) => (kidCents.get(kid) ?? 0) > 0),
+  ]);
   for (const line of draft.lines) {
     for (const claim of line.claims) {
       if (!inExpense.has(claim.participantId)) {
@@ -97,6 +122,29 @@ export function buildItemizedPayload(
       }
     }
   }
+
+  const savedGuestIds = others.map((p) => p.participantId).filter(isGuestId);
+  const guestNames = new Map((draft.guests ?? []).map((guest) => [guest.id, guest.name.trim()]));
+  const dependents: ResolvedDependent[] = [];
+  for (const [kid, owner] of kids) {
+    const cents = kidCents.get(kid) ?? 0;
+    if (cents <= 0) continue;
+    const kidName = guestNames.get(kid) ?? "";
+    const responsible = responsibleFor(owner, draft.payerId, savedGuestIds);
+    if (!responsible) return { success: false, error: `Elige quién paga por ${kidName || "el niño"}.` };
+    dependents.push({
+      name: kidName,
+      amount: fromCents(cents),
+      responsible,
+      claims: draft.lines.flatMap((line, itemIndex) =>
+        line.claims
+          .filter((claim) => claim.participantId === kid)
+          .map((claim) => ({ itemIndex, weight: claim.weight })),
+      ),
+    });
+  }
+  /** En los ajustes, un niño cuenta como su adulto. */
+  const asAdult = (id: string) => kids.get(id) ?? id;
 
   const name = (raw: string) => raw.trim();
   for (const line of draft.lines) {
@@ -110,8 +158,8 @@ export function buildItemizedPayload(
     success: true,
     data: {
       totalAmount: fromCents(breakdown.totalCents),
-      payerConsumes: payer.totalCents > 0,
-      payerAmount: fromCents(payer.totalCents),
+      payerConsumes: payerCents > 0,
+      payerAmount: fromCents(payerCents),
       participants: others.map((p) => ({
         user_id: p.participantId,
         amount: fromCents(p.totalCents),
@@ -122,7 +170,9 @@ export function buildItemizedPayload(
         unit_price: fromCents(line.unitPriceCents),
         line_total: fromCents(line.totalCents),
         source: line.source,
-        claims: line.claims.map((c) => ({ user_id: c.participantId, weight: c.weight })),
+        claims: line.claims
+          .filter((c) => !kids.has(c.participantId))
+          .map((c) => ({ user_id: c.participantId, weight: c.weight })),
       })),
       adjustments: draft.adjustments.map((adj) => {
         const total = breakdown.adjustmentsCents.find((a) => a.id === adj.id);
@@ -131,11 +181,15 @@ export function buildItemizedPayload(
           is_percent: adj.mode === "percent",
           value: adj.value,
           split: adj.split,
-          applies_to: adj.appliesTo && adj.appliesTo.length > 0 ? adj.appliesTo : null,
+          applies_to:
+            adj.appliesTo && adj.appliesTo.length > 0
+              ? [...new Set(adj.appliesTo.map(asAdult))]
+              : null,
           amount: fromCents(total?.amountCents ?? 0),
         };
       }),
       breakdown,
+      dependents,
     },
   };
 }

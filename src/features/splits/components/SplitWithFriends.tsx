@@ -15,6 +15,8 @@ import {
   parseGuestNames,
   type DraftGuest,
 } from "@/features/splits/domain/guests";
+import { isDependent, responsibleLabel } from "@/features/splits/domain/dependents";
+import { DependentsSection } from "@/features/splits/components/DependentsSection";
 import { distributeRemainder, fromCents } from "@/features/splits/domain/splitAmount";
 import {
   shortName,
@@ -47,6 +49,9 @@ type SplitWithFriendsProps = {
   guests?: DraftGuest[];
   onAddGuests?: (names: string[]) => void;
   onRemoveGuest?: (id: string) => void;
+  /** Niños a cargo: invitados con responsibleId. Se quitan con onRemoveGuest. */
+  onAddDependent?: (name: string) => void;
+  onDependentOwnerChange?: (kidId: string, ownerId: string) => void;
   payerAmount: string;
   onPayerAmount: (value: string) => void;
   friendAmounts: Record<string, string>;
@@ -226,6 +231,8 @@ function SplitSheet({
   guests = [],
   onAddGuests,
   onRemoveGuest,
+  onAddDependent,
+  onDependentOwnerChange,
   payerAmount,
   onPayerAmount,
   friendAmounts,
@@ -245,6 +252,18 @@ function SplitSheet({
   const [query, setQuery] = useState("");
   const [guestName, setGuestName] = useState("");
   const canAddGuests = Boolean(onAddGuests) && !amountsLocked;
+  const kids = guests.filter(isDependent);
+  const adultGuests = guests.filter((guest) => !isDependent(guest));
+  const canAddKids = Boolean(onAddDependent) && !amountsLocked;
+  const kidOwner = new Map(kids.map((kid) => [kid.id, kid.responsibleId ?? "me"]));
+  // Quien puede pagar por un niño: tú y los adultos del reparto.
+  const owners = [
+    { id: "me", name: "Tú" },
+    ...selected
+      .filter((person) => !kidOwner.has(person.id))
+      .map((person) => ({ id: person.id, name: shortName(friendName(person)) })),
+  ];
+  const ownerName = (id: string) => owners.find((owner) => owner.id === id)?.name ?? null;
   const peopleCount = selectedIds.length;
   const money = Currency.from(currency);
   const locked = disabled || amountsLocked;
@@ -436,7 +455,7 @@ function SplitSheet({
           </section>
         )}
 
-        {canAddGuests || guests.length > 0 ? (
+        {canAddGuests || adultGuests.length > 0 ? (
           <section aria-labelledby="split-guests" className="flex flex-col gap-3">
             <div className="flex items-baseline justify-between gap-3">
               <h3 id="split-guests" className="text-sm font-semibold text-foreground">
@@ -444,9 +463,9 @@ function SplitSheet({
               </h3>
               <span className="text-xs text-muted-foreground">{peopleCount} de 30</span>
             </div>
-            {guests.length > 0 ? (
+            {adultGuests.length > 0 ? (
               <ul aria-label="Invitados sin cuenta" className="flex flex-wrap gap-2">
-                {guests.map((guest) => (
+                {adultGuests.map((guest) => (
                   <li key={guest.id} className="max-w-full">
                     <button
                       type="button"
@@ -512,6 +531,18 @@ function SplitSheet({
           </section>
         ) : null}
 
+        {canAddKids || kids.length > 0 ? (
+          <DependentsSection
+            kids={kids}
+            owners={owners}
+            onAdd={(name) => onAddDependent?.(name)}
+            onRemove={(id) => onRemoveGuest?.(id)}
+            onOwnerChange={(kidId, ownerId) => onDependentOwnerChange?.(kidId, ownerId)}
+            full={peopleCount >= 30}
+            disabled={disabled || amountsLocked || !onAddDependent}
+          />
+        ) : null}
+
         {friends.length > 0 || guests.length > 0 ? (
           <Segmented
             label="Tipo de reparto"
@@ -562,12 +593,17 @@ function SplitSheet({
             ) : null}
             {selected.map((friend) => {
               const name = friendName(friend);
+              const owner = kidOwner.get(friend.id);
               return (
                 <ShareRow
                   key={friend.id}
                   avatar={<ProfileAvatar avatarUrl={friend.avatar_url} name={name} size={32} />}
-                  label={`${shortName(name)} te debe`}
-                  owed
+                  label={
+                    owner
+                      ? `${shortName(name)} · ${responsibleLabel(ownerName(owner), owner === "me")}`
+                      : `${shortName(name)} te debe`
+                  }
+                  owed={!owner}
                   amount={
                     hasTotal
                       ? formatMoneyAmount(fromCents(centsFor(friend.id)), currency)

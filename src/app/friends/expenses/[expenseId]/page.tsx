@@ -18,7 +18,11 @@ import type { ExpenseGuest } from "@/features/splits/domain/guests";
 import { toCents } from "@/features/splits/domain/splitAmount";
 import { SupabaseGuestShareRepository } from "@/features/splits/infrastructure/supabase/SupabaseGuestShare.repository";
 import { createClient } from "@/lib/supabase/server";
-import type { AttentionShare, SharedExpenseDetail } from "@/features/splits/domain/models";
+import type {
+  AttentionShare,
+  ExpenseDependent,
+  SharedExpenseDetail,
+} from "@/features/splits/domain/models";
 import {
   formatMoneyAmount,
   formatTransactionDate,
@@ -111,10 +115,24 @@ export default async function SharedExpensePage({ params }: SharedExpensePagePro
           claims: item.claims,
         })),
         adjustments: snapshot.data.adjustments,
+        dependents: snapshot.data.dependents.map((dependent) => ({
+          id: dependent.id,
+          name: dependent.name,
+          amountCents: toCents(dependent.amount),
+          responsibleUserId: dependent.responsibleUserId,
+          responsibleGuestId: dependent.responsibleGuestId,
+        })),
       });
       // Con una sola persona no hay nada que repartir ni mandar.
       breakdown = built.people.length > 1 ? built : null;
     }
+  }
+
+  // Niños a cargo de quien mira (quien pagó los ve en el resumen).
+  let myDependents: ExpenseDependent[] = [];
+  if (isDebtor) {
+    const listed = await splitRepository.expenseDependents(expenseId);
+    myDependents = listed.success ? listed.data : [];
   }
 
   let categories: Category[] = [];
@@ -164,6 +182,17 @@ export default async function SharedExpensePage({ params }: SharedExpensePagePro
             value={formatMoneyAmount(detail.myAmount, detail.currency)}
             emphasis
           />
+          {myDependents.length > 0 ? (
+            <Row
+              label="Incluye a"
+              value={myDependents
+                .map(
+                  (dependent) =>
+                    `${dependent.name} (${formatMoneyAmount(dependent.amount, detail.currency)})`,
+                )
+                .join(", ")}
+            />
+          ) : null}
           <Row
             label="Total del gasto"
             value={formatMoneyAmount(detail.totalAmount, detail.currency)}

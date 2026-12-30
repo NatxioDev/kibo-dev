@@ -34,7 +34,21 @@ export type BreakdownItemInput = {
   name: string;
   quantity: number;
   lineTotalCents: number;
-  claims: { userId?: string | null; guestId?: string | null; weight: number }[];
+  claims: {
+    userId?: string | null;
+    guestId?: string | null;
+    dependentId?: string | null;
+    weight: number;
+  }[];
+};
+
+/** Un niño a cargo: su parte guardada ya está sumada a la de su adulto. */
+export type BreakdownDependentInput = {
+  id: string;
+  name: string;
+  amountCents: number;
+  responsibleUserId: string | null;
+  responsibleGuestId: string | null;
 };
 
 export type BreakdownAdjustmentInput = {
@@ -52,6 +66,7 @@ export type BreakdownInput = {
   guests: BreakdownGuestInput[];
   items: BreakdownItemInput[];
   adjustments: BreakdownAdjustmentInput[];
+  dependents?: BreakdownDependentInput[];
 };
 
 export type BreakdownLine = { label: string; amountCents: number };
@@ -59,9 +74,16 @@ export type BreakdownLine = { label: string; amountCents: number };
 export type BreakdownPerson = {
   key: string;
   name: string;
-  role: "payer" | "friend" | "guest";
+  role: "payer" | "friend" | "guest" | "child";
   isMe: boolean;
+  /** Lo suyo. En un adulto con niños a cargo, sin la parte de los niños. */
   totalCents: number;
+  /** Adulto con niños a cargo: lo que paga en total, lo suyo más lo de ellos. */
+  paysCents: number;
+  /** Niño a cargo: nombre de quien paga por él. */
+  responsibleName: string | null;
+  /** Adulto con niños a cargo: sus nombres. */
+  dependentNames: string[];
   /** Productos que consumió. Vacío si el gasto no tiene productos. */
   lines: BreakdownLine[];
   /** Propina, cubierto o descuento que le tocó (puede ser negativo). */
@@ -91,6 +113,7 @@ const ADJUSTMENT_NAMES: Record<AdjustmentKind, string> = {
 
 const userKey = (id: string) => `user:${id}`;
 const guestKey = (id: string) => `guest:${id}`;
+const dependentKey = (id: string) => `child:${id}`;
 
 function formatQuantity(quantity: number): string {
   return Number.isInteger(quantity)
@@ -121,7 +144,8 @@ export function itemLineLabel(
     return `${weight} × ${name}`;
   }
   if (weights.every((w) => w === weights[0])) {
-    return `${name} · compartido entre ${weights.length}`;
+    const what = quantity === 1 ? name : `${formatQuantity(quantity)} × ${name}`;
+    return `${what} · compartido entre ${weights.length}`;
   }
   return `${name} · ${weight} de ${total} partes`;
 }
@@ -146,12 +170,14 @@ export function buildExpenseBreakdown(input: BreakdownInput): ExpenseBreakdown {
     }
   }
 
+  const keyOfGuest = (guestId: string): string => {
+    const claimedBy = claimedGuests.get(guestId);
+    return claimedBy ? userKey(claimedBy) : guestKey(guestId);
+  };
   const keyOfClaim = (claim: BreakdownItemInput["claims"][number]): string | null => {
     if (claim.userId) return userKey(claim.userId);
-    if (claim.guestId) {
-      const claimedBy = claimedGuests.get(claim.guestId);
-      return claimedBy ? userKey(claimedBy) : guestKey(claim.guestId);
-    }
+    if (claim.guestId) return keyOfGuest(claim.guestId);
+    if (claim.dependentId) return dependentKey(claim.dependentId);
     return null;
   };
 
@@ -179,6 +205,9 @@ export function buildExpenseBreakdown(input: BreakdownInput): ExpenseBreakdown {
       role: isPayer ? "payer" : "friend",
       isMe: share.userId === input.meId,
       totalCents: share.amountCents,
+      paysCents: share.amountCents,
+      responsibleName: null,
+      dependentNames: [],
       lines: [],
       adjustmentsCents: 0,
       guestStatus: null,
@@ -197,10 +226,58 @@ export function buildExpenseBreakdown(input: BreakdownInput): ExpenseBreakdown {
       role: "guest",
       isMe: false,
       totalCents: guest.amountCents,
+      paysCents: guest.amountCents,
+      responsibleName: null,
+      dependentNames: [],
       lines: [],
       adjustmentsCents: 0,
       guestStatus: guest.status,
     });
+  }
+
+  // Niños a cargo: van justo después de su adulto, y su parte sale de la de él.
+  for (const dependent of input.dependents ?? []) {
+    const ownerKey = dependent.responsibleUserId
+      ? userKey(dependent.responsibleUserId)
+      : dependent.responsibleGuestId
+        ? keyOfGuest(dependent.responsibleGuestId)
+        : null;
+    const ownerIndex = ownerKey ? people.findIndex((person) => person.key === ownerKey) : -1;
+    const owner = ownerIndex >= 0 ? people[ownerIndex] : null;
+    const child: BreakdownPerson = {
+      key: dependentKey(dependent.id),
+      name: dependent.name,
+      role: "child",
+      isMe: false,
+      totalCents: dependent.amountCents,
+      paysCents: 0,
+      responsibleName: owner?.name ?? null,
+      dependentNames: [],
+      lines: [],
+      adjustmentsCents: 0,
+      guestStatus: null,
+    };
+    if (owner) {
+      owner.totalCents -= dependent.amountCents;
+      owner.dependentNames.push(dependent.name);
+      let at = ownerIndex + 1;
+      while (at < people.length && people[at].role === "child") at += 1;
+      people.splice(at, 0, child);
+    } else {
+      people.push(child);
+    }
+  }
+  // Quien pagó solo por sus niños no tiene parte propia que mostrar.
+  for (let index = people.length - 1; index >= 0; index -= 1) {
+    const person = people[index];
+    if (
+      person.role === "payer" &&
+      person.dependentNames.length > 0 &&
+      person.totalCents <= 0 &&
+      !withItems.has(person.key)
+    ) {
+      people.splice(index, 1);
+    }
   }
 
   const byKey = new Map(people.map((person) => [person.key, person]));

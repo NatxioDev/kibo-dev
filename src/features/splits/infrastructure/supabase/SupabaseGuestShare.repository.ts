@@ -34,6 +34,7 @@ type GuestViewRow = {
   merchant: string | null;
   date: string;
   show_payment_qr: boolean;
+  dependents?: { name: string; amount: number | string }[] | null;
 };
 
 function fail<T>(error: { message: string; code?: string }): ServiceResult<T> {
@@ -118,6 +119,10 @@ export class SupabaseGuestShareRepository {
         merchant: row.merchant,
         date: row.date,
         showPaymentQr: row.show_payment_qr,
+        dependents: (row.dependents ?? []).map((dependent) => ({
+          name: dependent.name,
+          amount: Number(dependent.amount),
+        })),
       },
     };
   }

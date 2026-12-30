@@ -63,6 +63,18 @@ export default async function GuestSharePage({ params }: GuestPageProps) {
           {amount}
         </p>
         {what ? <p className="text-sm text-muted-foreground">{what}</p> : null}
+        {view.dependents.length > 0 ? (
+          <p className="text-sm text-pretty text-muted-foreground">
+            Incluye la parte de{" "}
+            {view.dependents
+              .map(
+                (dependent) =>
+                  `${dependent.name} (${formatMoneyAmount(dependent.amount, view.currency)})`,
+              )
+              .join(", ")}
+            .
+          </p>
+        ) : null}
       </section>
 
       <Card className="px-5 py-5">

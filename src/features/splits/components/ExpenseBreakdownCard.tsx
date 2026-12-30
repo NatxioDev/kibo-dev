@@ -99,6 +99,10 @@ function PersonBlock({
   adjustmentsLabel: string;
 }) {
   const chip = chipFor(person);
+  const dependents =
+    person.dependentNames.length > 0
+      ? `Paga ${money(person.paysCents)} con ${joinNames(person.dependentNames)}`
+      : null;
   return (
     <li className="flex flex-col gap-1 py-3 first:pt-1 last:pb-1">
       <div className="flex items-center gap-2">
@@ -118,6 +122,7 @@ function PersonBlock({
           {money(person.totalCents)}
         </span>
       </div>
+      {dependents ? <p className="text-xs text-muted-foreground">{dependents}</p> : null}
       {person.lines.map((line, index) => (
         <div
           key={`${line.label}-${index}`}
@@ -137,8 +142,18 @@ function PersonBlock({
   );
 }
 
+function joinNames(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? "";
+  return `${names.slice(0, -1).join(", ")} y ${names[names.length - 1]}`;
+}
+
 function chipFor(person: BreakdownPerson): { label: string; paid: boolean } | null {
   if (person.role === "payer") return { label: "Pagó", paid: true };
+  if (person.role === "child") {
+    return person.responsibleName
+      ? { label: `A cargo de ${person.responsibleName}`, paid: false }
+      : { label: "Niño", paid: false };
+  }
   switch (person.guestStatus) {
     case "pending":
       return { label: "Por pagar", paid: false };

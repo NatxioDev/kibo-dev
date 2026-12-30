@@ -3,6 +3,7 @@ import type { FriendProfile } from "@/features/friends/domain/models/Friendship"
 import type { ServiceResult } from "@/core/domain/ServiceResult";
 import type { DraftGuest } from "@/features/splits/domain/guests";
 import type { AdjustmentKind } from "@/features/splits/domain/itemizedSplit";
+import type { ResolvedDependent } from "@/features/splits/domain/dependents";
 
 export type { ServiceResult };
 
@@ -33,6 +34,8 @@ export type ResolvedSplit = {
   participants: { userId: string; amount: number }[];
   /** Invitados sin cuenta (KIBO-182): su parte queda por cobrar. */
   guests?: { name: string; amount: number }[];
+  /** Niños a cargo: su parte ya está sumada a la de su adulto. */
+  dependents?: ResolvedDependent[];
 };
 
 export type SplitWriteResult = {
@@ -40,6 +43,8 @@ export type SplitWriteResult = {
   transactionId: string | null;
   /** Cuántos invitados sin cuenta quedaron por cobrar. */
   guestCount?: number;
+  /** Cuántos niños a cargo quedaron en el gasto. */
+  dependentCount?: number;
   /** Notificaciones creadas para los deudores; se entregan por push después. */
   notificationIds: string[];
 };
@@ -110,9 +115,22 @@ export type ExpenseItemsSnapshot = {
     name: string;
     quantity: number;
     lineTotal: number;
-    claims: { userId?: string; guestId?: string; weight: number }[];
+    claims: { userId?: string; guestId?: string; dependentId?: string; weight: number }[];
   }[];
   adjustments: { kind: AdjustmentKind; isPercent: boolean; value: number }[];
+  /** Niños a cargo que puede ver quien mira: todos si pagó, o los suyos. */
+  dependents: ExpenseDependent[];
+};
+
+/** Un niño a cargo en un gasto ya guardado. */
+export type ExpenseDependent = {
+  id: string;
+  name: string;
+  amount: number;
+  /** Quien pagó o un amigo que paga por él. */
+  responsibleUserId: string | null;
+  /** Un invitado sin cuenta que paga por él. */
+  responsibleGuestId: string | null;
 };
 
 export type AttentionShare = {
